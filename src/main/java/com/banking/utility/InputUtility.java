@@ -185,7 +185,7 @@ public final class InputUtility {
 
 		for ( final T item : lst ) {
 			count++;
-			System.out.printf( "\t%-6s%5.50s\n", (count + ")"), mapper.apply( item ) );
+			System.out.printf( "\t%-6s%5.50s\n", ( count + ")" ), mapper.apply( item ) );
 		}
 
 		// Required for the compiler not to get upset
@@ -204,6 +204,58 @@ public final class InputUtility {
 
 		return lst.get( choice - 1 );
 
+	}
+
+
+	public static void printTable(
+		final List<String> headers,
+		final List<List<String>> rows,
+		int numColumns,
+		int colWidth
+	) {
+
+		// Catching invalid arguments
+		if ( numColumns <= 0 || colWidth <= 0 ) {
+			throw new IllegalArgumentException(
+				"Invalid column config; values must be greater than 0"
+			);
+		}
+
+		// Checking that num headers == numColumns
+		if ( headers.size() != numColumns ) {
+			throw new IllegalArgumentException(
+				"Column mismatch: " + headers.size() +
+					" headers but " + numColumns + " columns"
+			);
+		}
+
+		// formattable Strings
+		final String headerString = ( "%" + colWidth + "." + colWidth + "s" ).repeat( numColumns );
+		
+		// Places a divider betwen columns
+		final String rowString = headerString.replaceAll("s(?!$)", "s|"); 
+		
+		// This is just a rowString filled with '-' and enclosed with '+'
+		final String divider =
+			"+" + rowString.replace( "%", "%1$" ).formatted( " " ).replace( " ", "-" ) + "+";
+
+		// Printing header
+		System.out.println( ANSI_YELLOW + headerString.formatted( headers.toArray() ) + ANSI_RESET );
+
+		// Divider
+		System.out.println( divider );
+
+		// Printing rows
+		for ( final List<String> row : rows ) {
+			if ( row.size() != numColumns ) {
+				throw new IllegalArgumentException(
+					"Column mismatch: Expected " + numColumns +
+						" but received row of size " + row.size()
+				);
+			}
+
+			System.out.println( "|" + rowString.formatted( row.toArray() ) + "|\n" );
+		}
 	}
 
 }

@@ -9,6 +9,9 @@ import com.banking.enums.TransactionType;
  * Represents a transaction from a Customer account.
  */
 public class Transaction {	
+	
+	public static final String TABLE = "transactions";
+	
 	private int id;
 	private long accountNumber;
 	private TransactionType type;

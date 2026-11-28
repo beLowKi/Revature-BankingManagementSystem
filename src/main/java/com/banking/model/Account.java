@@ -10,7 +10,7 @@ import com.banking.enums.AccountType;
  */
 public class Account {
 
-	public static final String TABLE = "accounts";
+	public static final String TABLE = "accounts";		
 
 	private long number;
 	private int customerId;

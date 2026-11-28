@@ -1,5 +1,7 @@
 package com.banking;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
 
@@ -97,20 +99,11 @@ public class Main {
 		}
 
 		// Displaying details
-		// Header
-		System.out.printf(
-			InputUtility.ANSI_YELLOW + "%20.20s %20.20s %20.20s %20.20s" + InputUtility.ANSI_RESET + "\n",
-			"ID",
-			"NAME",
-			"EMAIL",
-			"PHONE"
-		);
-		System.out
-			.println( String.format( "+%20.20s|%20.20s|%20.20s|%20.20s+", " ", " ", " ", " " ).replaceAll( " ", "-" ) );
+		final List<String> headers = Arrays.asList( "ID", "NAME", "EMAIL", "PHONE" );
+		List<List<String>> rows = new ArrayList<>();
+		rows.add( Arrays.asList( String.valueOf( c.getId() ), c.getName(), c.getEmail(), c.getPhone() ) );
 
-		// Content
-		System.out
-			.printf( "%20d | %18.18s | %18.18s | %18.18s \n", c.getId(), c.getName(), c.getEmail(), c.getPhone() );
+		InputUtility.printTable( headers, rows, 4, 20 );
 	}
 
 
@@ -336,7 +329,6 @@ public class Main {
 
 		} catch ( Exception e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET );
-			return;
 		}
 
 	}
@@ -345,18 +337,88 @@ public class Main {
 	// Initiates "Check Account Balance" dialogue
 	private static void checkAccountBalance( final Scanner sc ) throws BackendException {
 
+		/*
+		 * 	1) Get Customer ID
+		 * 	2) Get Accounts of that Customer
+		 * 	3) Select an Account
+		 * 	4) Display that Account's full info, including balance
+		 */
+
+		final BankingOperations backend = BankOperations.getInstance();
+		final Account acc = selectCustomerAccount( sc, backend );
+
+		// No accounts were found
+		if ( acc == null ) {
+			System.out.println( InputUtility.ANSI_YELLOW + "\nNo accounts found" + InputUtility.ANSI_RESET );
+			return;
+		}
+
+		System.out.println();
+
+		// Displaying Account info \w balance
+		final List<String> headers = Arrays.asList( "NUMBER", "TYPE", "BALANCE", "DATE CREATED" );
+		final List<String> row = Arrays.asList(
+			String.valueOf( acc.getNumber() ),
+			acc.getAccountType().getValue(),
+			"$%.2f".formatted( acc.getBalance() ),
+			acc.getDate().toString()
+		);
+
+		InputUtility.printTable( headers, Arrays.asList( row ), 4, 20 );
+
 	}
 
 
 	// Initiates "Transfer Money" dialogue
 	private static void makeTransfer( final Scanner sc ) throws BackendException {
 
+		// Connecting to backend
+		final BankingOperations backend = BankOperations.getInstance();
+
+		// Getting sending account
+		final Account sendAcc = selectCustomerAccount( sc, backend );
+
+		/// No accounts were found
+		if ( sendAcc == null ) {
+			System.out.println( InputUtility.ANSI_YELLOW + "\nNo accounts found" + InputUtility.ANSI_RESET );
+			return;
+		}
+
+		// Getting receiving account
+		final Account receivAcc = selectCustomerAccount( sc, backend );
+
+		// No accounts were found
+		if ( receivAcc == null ) {
+			System.out.println( InputUtility.ANSI_YELLOW + "\nNo accounts found" + InputUtility.ANSI_RESET );
+			return;
+		}
+
+		// Getting amount to transfer
+		System.out.print( "\tEnter Amount: " );
+		final Double amount = InputUtility.getConditionalInput(
+			sc,
+			x -> ( x != null && x > 0.0 ),
+			Double.class,
+			false,
+			"\nInvalid amount; must be greater than 0"
+		);
+
+		// Performing transfer
+		try {
+			backend.transfer(sendAcc, receivAcc, amount);
+			System.out.println( InputUtility.ANSI_GREEN + "\nTransaction successful" + InputUtility.ANSI_RESET );
+		} catch ( Exception e ) {
+			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET );
+		}
+		
 	}
 
 
 	// Initiates "View Transaction History" dialogue
 	private static void viewTransactionHistory( final Scanner sc ) throws BackendException {
-
+		
+		
+		
 	}
 
 
@@ -377,7 +439,7 @@ public class Main {
 			System.out.println( "====================================" );
 			System.out.println( "       BANKING MANAGEMENT SYSTEM" );
 			System.out.println( "====================================" );
-			System.out.println( '\n' );
+			System.out.println();
 
 			// Displaying Options
 			System.out.println( "\t1. Create Customer" );
@@ -455,7 +517,9 @@ public class Main {
 
 				}
 			} catch ( BackendException e ) {
-				System.err.println( "Error connecting to backend: " + e.getMessage() );
+				System.out.println(
+					InputUtility.ANSI_RED + "\nError connecting to backend: " + e.getMessage() + InputUtility.ANSI_RESET
+				);
 			}
 
 			// Prompts to continue so any output

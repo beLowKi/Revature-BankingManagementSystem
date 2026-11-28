@@ -4,14 +4,20 @@ import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import com.banking.database.DbConnection;
 import com.banking.enums.AccountType;
+import com.banking.enums.TransactionType;
 import com.banking.exception.BackendException;
 import com.banking.exception.CustomerNotFoundException;
 import com.banking.exception.InsufficientBalanceException;
+import com.banking.exception.SelfTransferException;
 import com.banking.model.Account;
 import com.banking.model.Customer;
 import com.banking.model.Transaction;
@@ -55,8 +61,8 @@ public final class BankOperations implements BankingOperations {
 		final String createCustomersStr = (
 			"CREATE TABLE IF NOT EXISTS " + Customer.TABLE + " (\n" +
 				"\tid 		INTEGER PRIMARY KEY AUTO_INCREMENT, \n" +
-				"\tname 	VARCHAR(255) NOT NULL, \n" +
-				"\temail 	VARCHAR(255) UNIQUE NOT NULL, \n" +
+				"\tname 	VARCHAR(100) NOT NULL, \n" +
+				"\temail 	VARCHAR(100) UNIQUE NOT NULL, \n" +
 				"\tphone 	VARCHAR(15) UNIQUE NOT NULL \n" +
 			");"
 		);
@@ -66,16 +72,29 @@ public final class BankOperations implements BankingOperations {
 			"CREATE TABLE IF NOT EXISTS " + Account.TABLE + " (\n" +
 				"\tnumber 			BIGINT PRIMARY KEY AUTO_INCREMENT, \n" +
 				"\tcustomer_id 		INTEGER, \n" +
-				"\taccount_type 	VARCHAR(15), \n" +
-				"\tbalance 			DECIMAL(10, 2), \n" +
-				"\tdate 			DATE, \n" +			
+				"\taccount_type 	VARCHAR(20) NOT NULL, \n" +
+				"\tbalance 			DECIMAL(12, 2) NOT NULL, \n" +
+				"\tdate 			DATE NOT NULL, \n" +			
 				"\tFOREIGN KEY (customer_id) REFERENCES customers (id) \n" +
 				"\tON DELETE CASCADE \n" +
 				"\tON UPDATE CASCADE \n" +
 			");"
 		);
 		
-		// TODO CREATE statements for other tables
+		// SQL Query to create transactions table
+		final String createTransactionsStr = (
+			"CREATE TABLE IF NOT EXISTS " + Transaction.TABLE + " (\n" +
+				"\tid				INTEGER PRIMARY KEY AUTO_INCREMENT, \n" +
+				"\taccount_number	BIGINT, \n" +
+				"\ttype				VARCHAR(20), \n" +
+				"\tamount			DECIMAL(12,2) NOT NULL, \n" +
+				"\treference		VARCHAR(50) NOT NULL, \n" +
+				"\tdate				TIMESTAMP NOT NULL, \n" +
+				"\tFOREIGN KEY (account_number) REFERENCES accounts (number) \n" +
+				"\tON DELETE CASCADE \n" +
+				"\tON UPDATE CASCADE \n" +
+			");"
+		);
 		
 		// TODO CREATE practical indexes
 		
@@ -88,13 +107,15 @@ public final class BankOperations implements BankingOperations {
 			Connection conn = DbConnection.get();
 			PreparedStatement createCustomers = conn.prepareStatement( createCustomersStr );
 			PreparedStatement createAccounts = conn.prepareStatement( createAccountsStr );
+			PreparedStatement createTransactions = conn.prepareStatement( createTransactionsStr );
 		) {
 
 			createCustomers.executeUpdate();
 			createAccounts.executeUpdate();
+			createTransactions.executeUpdate();
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( "Initialization Error" );
+			BackendException be = new BackendException( "Initialization Error: " + e.getMessage() );
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -348,12 +369,29 @@ public final class BankOperations implements BankingOperations {
 		// Executing statement
 		try (
 			Connection conn = DbConnection.get();
-			PreparedStatement stmt = conn.prepareStatement( sqlString )
+			PreparedStatement stmt = conn.prepareStatement( sqlString );
+			PreparedStatement recordTransaction = prepTransactionStmt( conn );
 		) {
 
+			conn.setAutoCommit( false );
+
 			if ( stmt.executeUpdate() != 1 ) {
+				conn.rollback();
 				throw new BackendException( "Failed to update Account balance" );
 			}
+
+			// Adding transaction record
+			recordTransaction.setLong( 1, accountNumber );
+			recordTransaction.setString( 2, TransactionType.DEPOSIT.getValue() );
+			recordTransaction.setDouble( 3, amount );
+			recordTransaction.setString( 4, genTransactionRef().toString() );
+			recordTransaction.setTimestamp( 5, Timestamp.from( Instant.now() ) );
+			if ( recordTransaction.executeUpdate() != 1 ) {
+				conn.rollback();
+				throw new BackendException( "Failed to update transaction history" );
+			}
+			
+			conn.commit();
 
 		} catch ( BackendException e ) {
 			throw e;
@@ -416,12 +454,28 @@ public final class BankOperations implements BankingOperations {
 		// Executing statement
 		try (
 			Connection conn = DbConnection.get();
-			PreparedStatement stmt = conn.prepareStatement( sqlString )
+			PreparedStatement stmt = conn.prepareStatement( sqlString );
+			PreparedStatement recordTransaction = prepTransactionStmt( conn );
 		) {
-
+			
+			conn.setAutoCommit( false );
+			
 			if ( stmt.executeUpdate() != 1 ) {
 				throw new BackendException( "Failed to update Account balance" );
 			}
+
+			// Adding transaction record
+			recordTransaction.setLong( 1, accountNumber );
+			recordTransaction.setString( 2, TransactionType.WITHDRAWAL.getValue() );
+			recordTransaction.setDouble( 3, -amount );
+			recordTransaction.setString( 4, genTransactionRef().toString() );
+			recordTransaction.setTimestamp( 5, Timestamp.from( Instant.now() ) );
+			if ( recordTransaction.executeUpdate() != 1 ) {
+				conn.rollback();
+				throw new BackendException( "Failed to update transaction history" );
+			}
+			
+			conn.commit();
 
 		} catch ( BackendException e ) {
 			throw e;
@@ -451,8 +505,98 @@ public final class BankOperations implements BankingOperations {
 		int toCustomerId,
 		long toAccountNumber,
 		double amount
-	) throws InsufficientBalanceException, IllegalArgumentException, BackendException {
-		// TODO Auto-generated method stub
+	) throws InsufficientBalanceException, SelfTransferException, IllegalArgumentException, BackendException {
+
+		// Catching illegal arguments
+		if ( fromCustomerId <= 0 ) {
+			throw new IllegalArgumentException( "Sender Customer ID must be greater than 0" );
+		}
+		if ( fromAccountNumber <= 0 ) {
+			throw new IllegalArgumentException( "Sender Account number must be greater than 0" );
+		}
+		if ( toCustomerId <= 0 ) {
+			throw new IllegalArgumentException( "Receiver Customer ID must be greater than 0" );
+		}
+		if ( fromAccountNumber <= 0 ) {
+			throw new IllegalArgumentException( "Sender Account number must be greater than 0" );
+		}
+		if ( amount <= 0.00 ) {
+			throw new IllegalArgumentException( "Transfer amount must be greater than 0" );
+		}
+
+		// Prevents an account from transferring to itself
+		if ( ( fromCustomerId == toCustomerId ) && ( fromAccountNumber == toAccountNumber ) ) {
+			throw new SelfTransferException( "An account cannot make a transfer to itself" );
+		}
+
+		// Ensuring sender has enough funds
+		if ( getAccount( fromCustomerId, fromAccountNumber ).getBalance() < amount ) {
+			throw new InsufficientBalanceException( "Sending account has insufficient balance for transfer" );
+		}
+
+		// Creating reference and date for transaction records
+		final Timestamp date = Timestamp.from( Instant.now() );
+		final UUID ref = genTransactionRef();
+
+		// SQL Queries
+		final String deductFromStr =
+			"UPDATE " + Account.TABLE +
+				" SET balance = balance - " + amount +
+				" WHERE number = " + fromAccountNumber + " AND " +
+				" customer_id = " + fromCustomerId;
+
+		final String addToStr =
+			"UPDATE " + Account.TABLE +
+				" SET balance = balance + " + amount +
+				" WHERE number = " + toAccountNumber + " AND " +
+				" customer_id = " + toCustomerId;
+
+		final String recordStr =
+			"INSERT INTO " + Transaction.TABLE + " (account_number, type, amount, reference, date) VALUES " +
+				" (" + fromAccountNumber + ", \"" + TransactionType.TRANSFER.getValue() + "\", " + -amount + ", \""
+				+ ref + "\", \"" + date + "\"), " +
+				" (" + toAccountNumber + ", \"" + TransactionType.TRANSFER.getValue() + "\", " + amount + ", \"" + ref
+				+ "\", \""
+				+ date + "\") ";
+
+		try (
+			Connection conn = DbConnection.get();
+			PreparedStatement deduct = conn.prepareStatement( deductFromStr );
+			PreparedStatement addTo = conn.prepareStatement( addToStr );
+			PreparedStatement record = conn.prepareStatement( recordStr );
+		) {
+
+			conn.setAutoCommit( false );
+
+			// Deducting balance from sender
+			if ( deduct.executeUpdate() != 1 ) {
+				conn.rollback();
+				throw new BackendException( "Failed to deduct balance from sender account" );
+			}
+
+			// Adding to receiver balance
+			if ( addTo.executeUpdate() != 1 ) {
+				conn.rollback();
+				throw new BackendException( "Failed to increase balance of receiver account" );
+			}
+
+			// Recording transaction
+			if ( record.executeUpdate() != 2 ) {
+				conn.rollback();
+				throw new BackendException( "Failed to update transaction history" );
+			}
+
+			conn.commit();
+
+		} catch ( BackendException e ) {
+			throw e;
+
+		} catch ( Exception e ) {
+			BackendException be = new BackendException( e.getMessage() );
+			be.addSuppressed( e );
+			throw be;
+
+		}
 
 	}
 
@@ -462,9 +606,8 @@ public final class BankOperations implements BankingOperations {
 		Account from,
 		Account to,
 		double amount
-	) throws InsufficientBalanceException, NullPointerException, IllegalArgumentException, BackendException {
-		// TODO Auto-generated method stub
-
+	) throws InsufficientBalanceException, NullPointerException, IllegalArgumentException, BackendException, SelfTransferException {
+		transfer( from.getCustomerId(), from.getNumber(), to.getCustomerId(), to.getNumber(), amount );
 	}
 
 
@@ -479,6 +622,54 @@ public final class BankOperations implements BankingOperations {
 	public List<Transaction> getTransactionHistory( Customer c ) throws NullPointerException, BackendException {
 		// TODO Auto-generated method stub
 		return null;
+	}
+
+
+	/**
+	 * Generates and returns a unique {@link Transaction} reference UUID.
+	 * 
+	 * @throws BackendException for all exceptions.
+	 */
+	private UUID genTransactionRef() throws BackendException {
+
+		ResultSet rs;
+		UUID ref;
+
+		try (
+			Connection conn = DbConnection.get();
+			PreparedStatement stmt = conn.prepareStatement(
+				"SELECT id FROM " + Transaction.TABLE + " WHERE reference = ?"
+			)
+		) {
+
+			do {
+
+				ref = UUID.randomUUID();
+				stmt.setString( 1, ref.toString() );
+				rs = stmt.executeQuery();
+				rs.next();
+
+			} while ( rs.last() );
+
+		} catch ( Exception e ) {
+			BackendException be = new BackendException( "Transaction Ref Generation failed: " + e.getMessage() );
+			be.addSuppressed( e );
+			throw be;
+		}
+
+		return ref;
+
+	}
+
+
+	// Returns a prepared statement that updates transaction history.
+	// Parameters are account_number, type, amount, reference, and date in that order.
+	private PreparedStatement prepTransactionStmt( final Connection conn ) throws SQLException {
+		final String recordTransactionStr =
+			"INSERT INTO " + Transaction.TABLE + " (account_number, type, amount, reference, date) "
+				+ "VALUES (?, ?, ?, ?, ?)";
+
+		return conn.prepareStatement( recordTransactionStr );
 	}
 
 }

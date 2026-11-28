@@ -5,6 +5,7 @@ import java.util.List;
 import com.banking.exception.BackendException;
 import com.banking.exception.CustomerNotFoundException;
 import com.banking.exception.InsufficientBalanceException;
+import com.banking.exception.SelfTransferException;
 import com.banking.model.Account;
 import com.banking.model.Customer;
 import com.banking.model.Transaction;
@@ -152,6 +153,7 @@ public interface BankingOperations {
 	 * @param  amount                       Amount to transfer
 	 * @throws InsufficientBalanceException If sending Account does not have enough
 	 *                                      funds to transfer
+	 * @throws SelfTransferException		If sending and receiving Account are the same
 	 * @throws IllegalArgumentException     If transfer amount is not greater than 0
 	 * @throws BackendException             For all other Exceptions
 	 */
@@ -161,7 +163,7 @@ public interface BankingOperations {
 		int toCustomerId,
 		long toAccountNumber,
 		double amount
-	) throws InsufficientBalanceException, IllegalArgumentException, BackendException;
+	) throws InsufficientBalanceException, SelfTransferException, IllegalArgumentException, BackendException;
 
 
 	/**
@@ -176,6 +178,7 @@ public interface BankingOperations {
 	 * @throws InsufficientBalanceException If sending Account does not have enough
 	 *                                      funds to transfer
 	 * @throws NullPointerException         If either Account is null
+	 * @throws SelfTransferException		If sending and receiving Account are the same
 	 * @throws IllegalArgumentException     If transfer amount is not greater than 0
 	 * @throws BackendException             For all other Exceptions
 	 */
@@ -183,7 +186,7 @@ public interface BankingOperations {
 		Account from,
 		Account to,
 		double amount
-	) throws InsufficientBalanceException, NullPointerException, IllegalArgumentException, BackendException;
+	) throws InsufficientBalanceException, NullPointerException, SelfTransferException, IllegalArgumentException, BackendException;
 
 
 	/**
