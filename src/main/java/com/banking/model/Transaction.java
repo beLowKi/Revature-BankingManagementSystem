@@ -21,6 +21,31 @@ public class Transaction {
 	
 	
 	/**
+	 * @param id 				Transaction ID
+	 * @param accountNumber 	Customer account ID
+	 * @param amount 			Dollar amount
+	 * @param type 				Type of the Transaction
+	 * @param reference 		Grouping string
+	 * @param date				Timestamp of transaction
+	 */
+	public Transaction(
+		int id, 
+		long accountNumber, 
+		TransactionType type,
+		double amount,
+		String reference, 
+		Timestamp date 
+	) {
+        this.accountNumber = accountNumber;
+        this.amount = amount;
+        this.date = date;
+        this.id = id;
+        this.reference = reference;
+        this.type = type;
+    }
+
+	
+	/**
 	 * Constructs a new Transaction.
 	 * Date is automatically set as today.
 	 * 

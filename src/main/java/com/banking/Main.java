@@ -3,14 +3,19 @@ package com.banking;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Scanner;
 
+import com.banking.enums.AccountSelectMethod;
 import com.banking.enums.AccountType;
 import com.banking.exception.BackendException;
+import com.banking.exception.CustomerNotFoundException;
 import com.banking.model.Account;
 import com.banking.model.Customer;
+import com.banking.model.Transaction;
 import com.banking.operations.BankingOperations;
 import com.banking.utility.InputUtility;
+
 
 public class Main {
 
@@ -62,7 +67,7 @@ public class Main {
 
 		// Prompting user for Customer ID
 		System.out.print( "\tEnter Customer ID: " );
-		Integer customerId = null;
+		Integer customerId;
 
 		try {
 			customerId = InputUtility.getConditionalInput(
@@ -74,17 +79,19 @@ public class Main {
 			);
 		} catch ( IllegalArgumentException e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n\n" + e.getMessage() + InputUtility.ANSI_RESET );
-			e.printStackTrace();
+
+			// DEBUG
+			// e.printStackTrace();
 			return;
 		}
 
 		System.out.println();
 
 		// Finding matching Customer in backend
-		Customer c = null;
+		Customer c;
 
 		try {
-			c = backend.getCustomer( customerId );
+			c = backend.getCustomer( customerId ).orElse(null);
 		} catch ( BackendException e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET );
 			return;
@@ -103,7 +110,7 @@ public class Main {
 		List<List<String>> rows = new ArrayList<>();
 		rows.add( Arrays.asList( String.valueOf( c.getId() ), c.getName(), c.getEmail(), c.getPhone() ) );
 
-		InputUtility.printTable( headers, rows, 4, 20 );
+		InputUtility.printTable( headers, rows, 20 );
 	}
 
 
@@ -118,7 +125,6 @@ public class Main {
 
 		final Integer customerId;
 		final AccountType type;
-		final Double balance;
 
 		// Getting valid Customer ID
 		System.out.print( "\tEnter Customer ID: " );
@@ -133,7 +139,9 @@ public class Main {
 			);
 		} catch ( IllegalArgumentException e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n\n" + e.getMessage() + InputUtility.ANSI_RESET );
-			e.printStackTrace();
+
+			// DEBUG
+			// e.printStackTrace();
 			return;
 		}
 
@@ -162,35 +170,27 @@ public class Main {
 				( s ) -> {
 					try {
 						AccountType.valueOf( s.toUpperCase() );
-						return true;
-					} catch ( Exception e ) {
+					} catch (Exception e) {
 						return false;
 					}
+
+					return true;
 				},
 				String.class,
 				false,
-				"\nInvalid Account type"
+				"\nInvalid Account type\n"
 			).toUpperCase()
 		);
 
-		// Getting Account balance
-		System.out.print( "\tEnter balance: " );
-		balance = InputUtility.getConditionalInput(
-			sc,
-			x -> ( x != null ),
-			Double.class,
-			false,
-			"\nInvalid balance"
-		);
-
 		// Building Account object
-		final Account acc = new Account( customerId, type, balance );
+		// TODO generate accountNumber manually so it can be displayed
+		final Account acc = new Account( customerId, type, 0.0 );
 		System.out.println();
 
 		// Saving to backend
 		try {
-			backend.createAccount( acc );
-			System.out.println( InputUtility.ANSI_GREEN + "Successfully created new " + type.getValue() + " account" );
+			long number = backend.createAccount( acc );
+			System.out.println( InputUtility.ANSI_GREEN + "Successfully created new " + type.getValue() + " Account#" + number );
 
 		} catch ( BackendException e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() );
@@ -201,13 +201,31 @@ public class Main {
 
 	}
 
+	
+	// Asks the user how they'd like to select an Account
+	private static Optional<AccountSelectMethod> getAccountSelectMethod( final Scanner sc ) {
 
+		// Prompts user to choose their method
+		final Integer choice = InputUtility.selectMenuOption(sc, Arrays.asList("Select from Customer accounts", "Enter Account number"));
+		if (choice == null) {
+			System.out.println(InputUtility.ANSI_RED + "\nError: failed to get account-selection choice" + InputUtility.ANSI_RESET);
+			return Optional.empty();
+		}
+
+		// Casting to enum
+		return (choice == 1)
+			? Optional.of(AccountSelectMethod.CUSTOMER)
+			: Optional.of(AccountSelectMethod.ACCOUNT_NUMBER);
+		
+	} 
+	
+	
 	// Dialogue for the user to select a Customer Account.
 	// Returns null if unsuccessful.
-	private static Account selectCustomerAccount(
+	private static Optional<Account> selectCustomerAccount(
 		final Scanner sc,
 		final BankingOperations backend
-	) throws BackendException {
+	) throws CustomerNotFoundException, BackendException {
 
 		// Getting Customer ID
 		System.out.print( "\tEnter Customer ID: " );
@@ -223,14 +241,22 @@ public class Main {
 			);
 		} catch ( IllegalArgumentException e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n\n" + e.getMessage() + InputUtility.ANSI_RESET );
-			e.printStackTrace();
-			return null;
+
+			// DEBUG
+			// e.printStackTrace();
+
+			return Optional.empty();
+		}
+
+		// Making sure this Customer exists
+		if (backend.getCustomer(customerId).isEmpty()) {
+			throw new CustomerNotFoundException("Customer of ID " + customerId + " not found");
 		}
 
 		// Getting Accounts
 		System.out.println( "\tLoading accounts..." );
 
-		List<Account> accounts = null;
+		List<Account> accounts;
 
 		try {
 			accounts = backend.getAccountsOf( customerId );
@@ -238,38 +264,124 @@ public class Main {
 			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET );
 
 			// DEBUG
-			System.out.println( "\n" );
-			e.printStackTrace();
+			// System.out.println( "\n" );
+			// e.printStackTrace();
 
 			return null;
 		}
 
 		// This Customer has no Accounts
 		if ( accounts.size() <= 0 ) {
-			return null;
+			return Optional.empty();
 		}
 
 		// Prompts user to select an account
 		System.out.println( "\nSelect an account:" );
-		return InputUtility.selectFromList( sc, accounts );
+		return Optional.of(InputUtility.selectFromList( sc, accounts ));
+	}
+
+	
+	// Prompts user to select an Account either through
+	// a Customer-Account-select menu or Account number
+	private static Optional<Account> selectAccount( 
+		final Scanner sc, 
+		final BankingOperations backend
+	) throws CustomerNotFoundException, BackendException {
+
+		return selectAccount(sc, backend, getAccountSelectMethod(sc).orElse(null));
+		
 	}
 
 
+	// Prompts user to select an Account using the given method
+	private static Optional<Account> selectAccount(
+		final Scanner sc, 
+		final BankingOperations backend,
+		final AccountSelectMethod method
+	) throws CustomerNotFoundException, BackendException {
+
+		switch (method) {
+
+			// Selects through a Customer's accounts
+			case CUSTOMER:
+				return selectCustomerAccount(sc, backend);
+			
+			// Gets raw Account number
+			case ACCOUNT_NUMBER:
+				
+				System.out.print("\tEnter account number: ");
+				return backend.getAccount(InputUtility.getNonNegativeLong(sc, false));
+			
+			// Method selection failed
+			default:
+				return Optional.empty();
+
+		}
+		
+	}
+	
+
+	// Prompts user to select an Account number either through
+	// Customer-Account-select menu or direct input
+	private static Optional<Long> selectAccountNumber( 
+		final Scanner sc, 
+		final BankingOperations backend 
+	) throws CustomerNotFoundException, BackendException {
+
+		return selectAccountNumber(sc, backend, getAccountSelectMethod(sc).orElse(null));
+		
+	}
+	
+	
+	// Prompts user to select an Account number using the given method
+	private static Optional<Long> selectAccountNumber(
+		final Scanner sc,
+		final BankingOperations backend,
+		final AccountSelectMethod method
+	) throws CustomerNotFoundException, BackendException {
+		switch (method) {
+
+			// Selects through a Customer's accounts
+			case CUSTOMER:
+				final Account acc = selectCustomerAccount(sc, backend).orElse(null);
+
+				return ( acc == null )
+					? Optional.empty()
+					: Optional.of(acc.getNumber());
+			
+			// Gets raw Account number
+			case ACCOUNT_NUMBER:
+
+				System.out.print("\tEnter account number: ");
+				final Long n = InputUtility.getNonNegativeLong(sc, false);
+				
+				return Optional.of(n);
+			
+			// Method selection failed
+			default:
+				return Optional.empty();
+
+		}
+	}
+	
+	
 	// Initiates "Deposit Money" dialogue
-	private static void makeDeposit( final Scanner sc ) throws BackendException {
+	private static void makeDeposit( final Scanner sc ) throws CustomerNotFoundException, BackendException {
 
 		// Connecting to backend
 		final BankingOperations backend = BankOperations.getInstance();
 
-		// Collecting details from user
-		final Account acc = selectCustomerAccount( sc, backend );
+		// Getting target account 
+		Long accNumber = selectAccountNumber(sc, backend).orElse(null);
 
-		// No accounts were found
-		if ( acc == null ) {
-			System.out.println( InputUtility.ANSI_YELLOW + "\nNo accounts found" + InputUtility.ANSI_RESET );
+		// Number is only null after attempting to select accounts of
+		// a Customer that doesn't exist
+		if (accNumber == null) {
+			System.out.println( InputUtility.ANSI_YELLOW + "\nNo account(s) found" + InputUtility.ANSI_RESET );
 			return;
 		}
-
+		
+		// Getting deposit amount
 		System.out.print( "\tEnter Amount: " );
 		final Double amount = InputUtility.getConditionalInput(
 			sc,
@@ -282,49 +394,50 @@ public class Main {
 		// Making deposit
 		try {
 
-			backend.deposit( acc, amount );
+			backend.deposit( accNumber, amount );
 			System.out.println( InputUtility.ANSI_GREEN + "\nDeposit successful" + InputUtility.ANSI_RESET );
 
 		} catch ( Exception e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET );
+			
 			// DEBUG
 			//			System.out.println( "\n" );
 			//			e.printStackTrace();
-
-			return;
 		}
 
 	}
 
 
 	// Initiates "Withdraw Money" dialogue
-	private static void makeWithdrawal( final Scanner sc ) throws BackendException {
+	private static void makeWithdrawal( final Scanner sc ) throws CustomerNotFoundException, BackendException {
 
 		// Connecting to backend
 		final BankingOperations backend = BankOperations.getInstance();
 
-		// Collecting details from user
-		final Account acc = selectCustomerAccount( sc, backend );
+		// Getting target account 
+		Long accNumber = selectAccountNumber(sc, backend).orElse(null);
 
-		// No accounts were found
-		if ( acc == null ) {
-			System.out.println( InputUtility.ANSI_YELLOW + "\nNo accounts found" + InputUtility.ANSI_RESET );
+		// Number is only null after attempting to select accounts of
+		// a Customer that doesn't exist
+		if (accNumber == null) {
+			System.out.println( InputUtility.ANSI_YELLOW + "\nNo account(s) found" + InputUtility.ANSI_RESET );
 			return;
 		}
 
+		// Getting withdrawal amount
 		System.out.print( "\tEnter Amount: " );
 		final Double amount = InputUtility.getConditionalInput(
 			sc,
 			x -> ( x != null && x > 0.0 ),
 			Double.class,
 			false,
-			"Invalid amount; must be greater than 0"
+			"\nInvalid amount; must be greater than 0"
 		);
 
 		// Making withdrawal
 		try {
 
-			backend.withdraw( acc, amount );
+			backend.withdraw( accNumber, amount );
 			System.out.println( InputUtility.ANSI_GREEN + "\nWithdrawal successful" + InputUtility.ANSI_RESET );
 
 		} catch ( Exception e ) {
@@ -335,27 +448,21 @@ public class Main {
 
 
 	// Initiates "Check Account Balance" dialogue
-	private static void checkAccountBalance( final Scanner sc ) throws BackendException {
-
-		/*
-		 * 	1) Get Customer ID
-		 * 	2) Get Accounts of that Customer
-		 * 	3) Select an Account
-		 * 	4) Display that Account's full info, including balance
-		 */
+	private static void checkAccountBalance( final Scanner sc ) throws CustomerNotFoundException, BackendException {
 
 		final BankingOperations backend = BankOperations.getInstance();
-		final Account acc = selectCustomerAccount( sc, backend );
-
-		// No accounts were found
-		if ( acc == null ) {
-			System.out.println( InputUtility.ANSI_YELLOW + "\nNo accounts found" + InputUtility.ANSI_RESET );
+		
+		// Getting target account
+		final Account acc = selectAccount(sc, backend).orElse(null);
+		
+		// Catching if no account matching the given info was found
+		if (acc == null) {
+			System.out.println( InputUtility.ANSI_YELLOW + "\nNo account(s) found" + InputUtility.ANSI_RESET );
 			return;
 		}
 
-		System.out.println();
-
 		// Displaying Account info \w balance
+		System.out.println();
 		final List<String> headers = Arrays.asList( "NUMBER", "TYPE", "BALANCE", "DATE CREATED" );
 		final List<String> row = Arrays.asList(
 			String.valueOf( acc.getNumber() ),
@@ -364,37 +471,65 @@ public class Main {
 			acc.getDate().toString()
 		);
 
-		InputUtility.printTable( headers, Arrays.asList( row ), 4, 20 );
+		InputUtility.printTable( headers, Arrays.asList( row ), 20 );
 
 	}
 
-
+	
 	// Initiates "Transfer Money" dialogue
-	private static void makeTransfer( final Scanner sc ) throws BackendException {
+	private static void makeTransfer( final Scanner sc ) throws CustomerNotFoundException, BackendException {
 
 		// Connecting to backend
 		final BankingOperations backend = BankOperations.getInstance();
 
-		// Getting sending account
-		final Account sendAcc = selectCustomerAccount( sc, backend );
-
-		/// No accounts were found
-		if ( sendAcc == null ) {
-			System.out.println( InputUtility.ANSI_YELLOW + "\nNo accounts found" + InputUtility.ANSI_RESET );
+		// Getting selection method
+		final AccountSelectMethod method = getAccountSelectMethod(sc).orElse(null);
+		if (method == null) {
+			System.out.println(InputUtility.ANSI_RED + "\n\tFailed to get account select method" + InputUtility.ANSI_RESET);
 			return;
 		}
+		
+		// Getting account numbers
+		final List<Long> accNumbers = new ArrayList<>();
+		
+		for (int i = 0; i < 2; i++) {
 
-		// Getting receiving account
-		final Account receivAcc = selectCustomerAccount( sc, backend );
+			// Display prompt
+			if (i == 0) {
+				System.out.println(InputUtility.ANSI_YELLOW + "\n\tSelecting sending account" + InputUtility.ANSI_RESET);
+			} else {
+				System.out.println(InputUtility.ANSI_YELLOW + "\n\tSelecting receiving account" + InputUtility.ANSI_RESET);
+			}
+			
+			// Getting Account number either through Customer select or directly
+			final Long accNumber = selectAccountNumber(sc, backend, method).orElse(null);
+			
+			// TBD checking if account exists here to stop dialogue early?
+			// would mean accessing the database more often and isn't strictly necessary
+			// because backend.makeTransfer fails if either Account doesn't exist anyway.
+			// It'd just be for slightly more informative error message and to not waste user's time
+			// on a transfer doomed to fail. 
 
-		// No accounts were found
-		if ( receivAcc == null ) {
-			System.out.println( InputUtility.ANSI_YELLOW + "\nNo accounts found" + InputUtility.ANSI_RESET );
+			// Number is only null after attempting to select accounts of
+			// a Customer that doesn't exist
+			if (accNumber == null) {
+				System.out.println( InputUtility.ANSI_YELLOW + "\nNo account(s) found" + InputUtility.ANSI_RESET );
+				System.out.println( InputUtility.ANSI_RED + "Failed to get all accounts; cancelling transfer" + InputUtility.ANSI_RESET );
+				return;
+			}
+			
+			accNumbers.add(accNumber);
+			
+		}
+		
+		// Catching invalid (self) transfer before touching database
+		if ( accNumbers.get(0).equals(accNumbers.get(1)) ) {
+			System.out.println( InputUtility.ANSI_RED + "\nInvalid accounts; self-transfer not allowed" + InputUtility.ANSI_RESET );
 			return;
 		}
-
+		
 		// Getting amount to transfer
-		System.out.print( "\tEnter Amount: " );
+		System.out.print( "\n\tEnter Amount: " );
 		final Double amount = InputUtility.getConditionalInput(
 			sc,
 			x -> ( x != null && x > 0.0 ),
@@ -405,23 +540,62 @@ public class Main {
 
 		// Performing transfer
 		try {
-			backend.transfer(sendAcc, receivAcc, amount);
+			backend.transfer( accNumbers.get(0), accNumbers.get(1), amount );
 			System.out.println( InputUtility.ANSI_GREEN + "\nTransaction successful" + InputUtility.ANSI_RESET );
 		} catch ( Exception e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET );
 		}
-		
+
 	}
 
 
 	// Initiates "View Transaction History" dialogue
-	private static void viewTransactionHistory( final Scanner sc ) throws BackendException {
+	private static void viewTransactionHistory( final Scanner sc ) throws CustomerNotFoundException, BackendException {
+
+		// Connecting to backend
+		final BankingOperations backend = BankOperations.getInstance();
+
+		// Getting target account 
+		Long accNumber = selectAccountNumber(sc, backend).orElse(null);
 		
+		// Number is only null after attempting to select accounts of
+		// a Customer that doesn't exist
+		if (accNumber == null) {
+			System.out.println( InputUtility.ANSI_YELLOW + "\nNo account(s) found" + InputUtility.ANSI_RESET );
+			return;
+		}
 		
+		// Getting transactions
+		final List<Transaction> transactions;
+
+		try {
+			transactions = backend.getTransactionHistory(accNumber);
+		} catch (Exception e) {
+			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET );
+			return;
+		}
+
+		// Displaying history
+		final List<String> headers = Arrays.asList("AMOUNT", "TYPE", "DATE", "REFERENCE");
 		
+		// Converting each transaction to a list
+		// of the properties it'll be displayed as
+		final List<List<String>> rows = transactions.stream()
+			.map(t -> Arrays.asList(
+					String.valueOf(t.getAmount()),
+					String.valueOf(t.getType()),
+					String.valueOf(t.getDate()),
+					t.getReference()
+				)
+			)
+			.toList();
+		
+		System.out.println();
+		InputUtility.printTable(headers, rows, Arrays.asList(15, 15, 25, 40));
+			
 	}
 
-
+	
 	public static void main( String[] args ) {
 
 		// Scanner for user input
@@ -442,29 +616,20 @@ public class Main {
 			System.out.println();
 
 			// Displaying Options
-			System.out.println( "\t1. Create Customer" );
-			System.out.println( "\t2. Create Bank Account" );
-			System.out.println( "\t3. View Customer Details" );
-			System.out.println( "\t4. Deposit Money" );
-			System.out.println( "\t5. Withdraw Money" );
-			System.out.println( "\t6. Check Account Balance" );
-			System.out.println( "\t7. Transfer Money" );
-			System.out.println( "\t8. View Transaction History" );
-			System.out.println( "\t9. Exit" );
-			System.out.println( '\n' );
+			choice = InputUtility.selectMenuOption(sc, Arrays.asList(
+				"Create Customer",
+				"Create Bank Account",
+				"View Customer Details",
+				"Deposit Money",
+				"Withdraw Money",
+				"Check Account Balance",
+				"Transfer Money",
+				"View Transaction History",
+				"Exit"
+			));
+			
 
-			// Getting input
-			System.out.print( "Enter your choice: " );
-
-			// Assumes that any failure in getting
-			// input was on the user
-			try {
-				choice = sc.nextInt();
-			} catch ( Exception e ) {
-				choice = -1;
-			}
-
-			sc.nextLine();
+			// sc.nextLine();
 			System.out.println();
 
 			// Performing action
@@ -516,12 +681,11 @@ public class Main {
 						sc.nextLine();
 
 				}
-			} catch ( BackendException e ) {
-				System.out.println(
-					InputUtility.ANSI_RED + "\nError connecting to backend: " + e.getMessage() + InputUtility.ANSI_RESET
-				);
-			}
 
+			} catch ( Exception e ) {
+				System.out.println(InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET);
+			}
+			
 			// Prompts to continue so any output
 			// by the action isn't overwritten immediately
 			if ( choice != 9 ) {

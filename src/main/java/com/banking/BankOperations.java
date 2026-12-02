@@ -9,14 +9,15 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.banking.database.DbConnection;
 import com.banking.enums.AccountType;
 import com.banking.enums.TransactionType;
 import com.banking.exception.BackendException;
-import com.banking.exception.CustomerNotFoundException;
 import com.banking.exception.InsufficientBalanceException;
+import com.banking.exception.InvalidAccountException;
 import com.banking.exception.SelfTransferException;
 import com.banking.model.Account;
 import com.banking.model.Customer;
@@ -30,7 +31,7 @@ import com.mysql.cj.jdbc.exceptions.MysqlDataTruncation;
 public final class BankOperations implements BankingOperations {
 
 	private static BankOperations instance = null;
-
+	
 
 	private BankOperations() throws BackendException {
 
@@ -38,7 +39,7 @@ public final class BankOperations implements BankingOperations {
 		this.init();
 
 	};
-
+	
 
 	/**
 	 * @return                  BankOperations singleton
@@ -56,63 +57,78 @@ public final class BankOperations implements BankingOperations {
 	// Initializes model tables in database
 	private void init() throws BackendException {
 
-		// SQL Query to create customers table
-		// @formatter:off
-		final String createCustomersStr = (
-			"CREATE TABLE IF NOT EXISTS " + Customer.TABLE + " (\n" +
-				"\tid 		INTEGER PRIMARY KEY AUTO_INCREMENT, \n" +
-				"\tname 	VARCHAR(100) NOT NULL, \n" +
-				"\temail 	VARCHAR(100) UNIQUE NOT NULL, \n" +
-				"\tphone 	VARCHAR(15) UNIQUE NOT NULL \n" +
-			");"
-		);
-		
-		// SQL Query to create accounts table
-		final String createAccountsStr = (
-			"CREATE TABLE IF NOT EXISTS " + Account.TABLE + " (\n" +
-				"\tnumber 			BIGINT PRIMARY KEY AUTO_INCREMENT, \n" +
-				"\tcustomer_id 		INTEGER, \n" +
-				"\taccount_type 	VARCHAR(20) NOT NULL, \n" +
-				"\tbalance 			DECIMAL(12, 2) NOT NULL, \n" +
-				"\tdate 			DATE NOT NULL, \n" +			
-				"\tFOREIGN KEY (customer_id) REFERENCES customers (id) \n" +
-				"\tON DELETE CASCADE \n" +
-				"\tON UPDATE CASCADE \n" +
-			");"
-		);
-		
-		// SQL Query to create transactions table
-		final String createTransactionsStr = (
-			"CREATE TABLE IF NOT EXISTS " + Transaction.TABLE + " (\n" +
-				"\tid				INTEGER PRIMARY KEY AUTO_INCREMENT, \n" +
-				"\taccount_number	BIGINT, \n" +
-				"\ttype				VARCHAR(20), \n" +
-				"\tamount			DECIMAL(12,2) NOT NULL, \n" +
-				"\treference		VARCHAR(50) NOT NULL, \n" +
-				"\tdate				TIMESTAMP NOT NULL, \n" +
-				"\tFOREIGN KEY (account_number) REFERENCES accounts (number) \n" +
-				"\tON DELETE CASCADE \n" +
-				"\tON UPDATE CASCADE \n" +
-			");"
-		);
-		
-		// TODO CREATE practical indexes
-		
-		// TODO CREATE practical constraints like balance >= 0.00
-		
-		// @formatter:on
-
 		// Executing statements
+		// @formatter:off
 		try (
 			Connection conn = DbConnection.get();
-			PreparedStatement createCustomers = conn.prepareStatement( createCustomersStr );
-			PreparedStatement createAccounts = conn.prepareStatement( createAccountsStr );
-			PreparedStatement createTransactions = conn.prepareStatement( createTransactionsStr );
-		) {
+			
+			// Creates 'customers' table
+			PreparedStatement createCustomers = conn.prepareStatement(
+				"CREATE TABLE IF NOT EXISTS " + Customer.TABLE + " (\n" +
+					"\tid 		INTEGER PRIMARY KEY AUTO_INCREMENT, \n" +
+					"\tname 	VARCHAR(100) NOT NULL, \n" +
+					"\temail 	VARCHAR(100) UNIQUE NOT NULL, \n" +
+					"\tphone 	VARCHAR(15) UNIQUE NOT NULL \n" +
+				");"
+			);
 
+			// Creates 'accounts' table
+			PreparedStatement createAccounts = conn.prepareStatement( 
+				"CREATE TABLE IF NOT EXISTS " + Account.TABLE + " (\n" +
+					"\tnumber 			BIGINT PRIMARY KEY AUTO_INCREMENT, \n" +
+					"\tcustomer_id 		INTEGER, \n" +
+					"\taccount_type 	VARCHAR(20) NOT NULL, \n" +
+					"\tbalance 			DECIMAL(12, 2) NOT NULL, \n" +
+					"\tdate 			DATE NOT NULL, \n" +			
+					"\tFOREIGN KEY (customer_id) REFERENCES customers (id) \n" +
+					"\tON DELETE CASCADE \n" +
+					"\tON UPDATE CASCADE \n" +
+				");"
+			);	
+
+			// Creates index for 'accounts' (customer_id) since Accounts are
+			// frequently searched by their respective customer
+			PreparedStatement createAccountsCustomerIdIndex = conn.prepareStatement(
+				"CREATE INDEX IF NOT EXISTS idx_customer_id " +
+				"ON " + Account.TABLE + " (customer_id);"
+			);
+			
+			// Creates 'transactions' table
+			PreparedStatement createTransactions = conn.prepareStatement( 
+				"CREATE TABLE IF NOT EXISTS " + Transaction.TABLE + " (\n" +
+					"\tid				INTEGER PRIMARY KEY AUTO_INCREMENT, \n" +
+					"\taccount_number	BIGINT, \n" +
+					"\ttype				VARCHAR(20), \n" +
+					"\tamount			DECIMAL(12,2) NOT NULL, \n" +
+					"\treference		VARCHAR(50) NOT NULL, \n" +
+					"\tdate				TIMESTAMP NOT NULL, \n" +
+					"\tFOREIGN KEY (account_number) REFERENCES accounts (number) \n" +
+					"\tON DELETE CASCADE \n" +
+					"\tON UPDATE CASCADE \n" +
+				");"
+			);
+
+			// Creates index for 'transactions' (account_number) to
+			// optimize transaction history queries
+			PreparedStatement createTransactionAccountNumIndex = conn.prepareStatement(
+				"CREATE INDEX IF NOT EXISTS idx_account_number " +
+				"ON " + Transaction.TABLE + " (account_number);"
+			);
+
+		// @formatter:on
+		) {
+			
+			conn.setAutoCommit(false);
+			
 			createCustomers.executeUpdate();
+			
 			createAccounts.executeUpdate();
+			createAccountsCustomerIdIndex.execute();
+
 			createTransactions.executeUpdate();
+			createTransactionAccountNumIndex.execute();
+
+			conn.commit();
 
 		} catch ( Exception e ) {
 			BackendException be = new BackendException( "Initialization Error: " + e.getMessage() );
@@ -169,11 +185,11 @@ public final class BankOperations implements BankingOperations {
 
 
 	@Override
-	public Customer getCustomer( int customerId ) throws BackendException {
+	public Optional<Customer> getCustomer( int customerId ) throws BackendException {
 
 		// Catching negative IDs before touching database
 		if ( customerId < 0 ) {
-			return null;
+			return Optional.empty();
 		}
 
 		// SQL Query
@@ -184,7 +200,7 @@ public final class BankOperations implements BankingOperations {
 
 			ResultSet result = stmt.executeQuery();
 			if ( !result.next() ) {
-				return null;
+				return Optional.empty();
 			}
 
 			// Converting returned row into a Customer object
@@ -193,7 +209,7 @@ public final class BankOperations implements BankingOperations {
 			final String email = result.getString( "email" );
 			final String phone = result.getString( "phone" );
 
-			return new Customer( id, name, email, phone );
+			return Optional.of(new Customer( id, name, email, phone ));
 
 		} catch ( Exception e ) {
 			BackendException be = new BackendException( "Error getting Customer: " + e.getMessage() );
@@ -205,7 +221,7 @@ public final class BankOperations implements BankingOperations {
 
 
 	@Override
-	public void createAccount( Account a ) throws BackendException {
+	public long createAccount( Account a ) throws BackendException {
 
 		// Checking for null input
 		if ( a == null ) {
@@ -222,13 +238,17 @@ public final class BankOperations implements BankingOperations {
 		// @formatter:on
 
 		// Executing query
-		try ( Connection conn = DbConnection.get(); PreparedStatement stmt = conn.prepareStatement( sqlString ) ) {
+		try ( Connection conn = DbConnection.get(); PreparedStatement stmt = conn.prepareStatement( sqlString, PreparedStatement.RETURN_GENERATED_KEYS ) ) {
 
-			// 'false' is returned because query was successfully
-			// sent to the database but, for some reason, failed to
-			// add a row to the customers table
+			// Return should be 1 for the number of rows inserted
 			if ( stmt.executeUpdate() != 1 ) {
 				throw new BackendException( "Failed to store data" );
+			}
+			
+			// Getting account number generated by database
+			try (ResultSet keys = stmt.getGeneratedKeys()) {
+				keys.next();
+				return keys.getLong(1);
 			}
 
 		} catch ( BackendException e ) {
@@ -244,18 +264,17 @@ public final class BankOperations implements BankingOperations {
 
 
 	@Override
-	public Account getAccount( int customerId, long accountNumber ) throws BackendException {
+	public Optional<Account> getAccount( long accountNumber ) throws BackendException {
 
-		// Catching negative IDs before touching database
-		if ( customerId < 0 || accountNumber < 0 ) {
-			return null;
+		// Catching negative ID before touching database
+		if ( accountNumber < 0 ) {
+			return Optional.empty();
 		}
 
 		// SQL Query
 		final String sqlString =
 			"SELECT * FROM " + Account.TABLE +
-				" WHERE number = " + accountNumber + " AND" +
-				" customer_id = " + customerId +
+				" WHERE number = " + accountNumber +
 				" LIMIT 1;";
 
 		// Executing query
@@ -266,7 +285,7 @@ public final class BankOperations implements BankingOperations {
 
 			ResultSet result = stmt.executeQuery();
 			if ( !result.next() ) {
-				return null;
+				return Optional.empty();
 			}
 
 			// Loading Account 
@@ -276,7 +295,7 @@ public final class BankOperations implements BankingOperations {
 			final double balance = result.getDouble( "balance" );
 			final Date date = result.getDate( "date" );
 
-			return new Account( number, actualCustomerId, type, balance, date );
+			return Optional.of(new Account( number, actualCustomerId, type, balance, date ));
 
 		} catch ( Exception e ) {
 			BackendException be = new BackendException( "Error getting Account: " + e.getMessage() );
@@ -305,7 +324,7 @@ public final class BankOperations implements BankingOperations {
 		) {
 
 			ResultSet results = stmt.executeQuery();
-			List<Account> accounts = new ArrayList<Account>();
+			List<Account> accounts = new ArrayList<>();
 
 			// Extracting Accounts
 			while ( results.next() ) {
@@ -335,18 +354,14 @@ public final class BankOperations implements BankingOperations {
 		return getAccountsOf( c.getId() );
 	}
 
-
+	
 	@Override
 	public void deposit(
-		int customerId,
 		long accountNumber,
 		double amount
-	) throws IllegalArgumentException, CustomerNotFoundException, BackendException {
+	) throws IllegalArgumentException, InvalidAccountException, BackendException {
 
 		// Catching illegal arguments before touching database
-		if ( customerId <= 0 ) {
-			throw new IllegalArgumentException( "Customer ID must be greater than 0" );
-		}
 		if ( accountNumber <= 0 ) {
 			throw new IllegalArgumentException( "Account number must be greater than 0" );
 		}
@@ -354,17 +369,17 @@ public final class BankOperations implements BankingOperations {
 			throw new IllegalArgumentException( "Deposit amount must be greater than 0" );
 		}
 
-		// Checking for existing Customer
-		if ( getCustomer( customerId ) == null ) {
-			throw new CustomerNotFoundException( "Customer with ID " + customerId + " not found" );
+		// NOTE this results in 2 database calls, but 
+		// produces a more informative Exception than if the later query fails 
+		if ( getAccount(accountNumber).isEmpty() ) {
+			throw new InvalidAccountException("Account#" + accountNumber + " does not exist");
 		}
-
+		
 		// SQL Query
 		final String sqlString =
 			"UPDATE " + Account.TABLE +
 				" SET balance = balance + " + amount +
-				" WHERE number = " + accountNumber + " AND" +
-				" customer_id = " + customerId + ";";
+				" WHERE number = " + accountNumber + ";";
 
 		// Executing statement
 		try (
@@ -409,22 +424,18 @@ public final class BankOperations implements BankingOperations {
 	public void deposit(
 		Account a,
 		double amount
-	) throws NullPointerException, IllegalArgumentException, BackendException, CustomerNotFoundException {
-		deposit( a.getCustomerId(), a.getNumber(), amount );
+	) throws NullPointerException, IllegalArgumentException, InvalidAccountException, BackendException {
+		deposit( a.getNumber(), amount );
 	}
 
 
 	@Override
 	public void withdraw(
-		int customerId,
 		long accountNumber,
 		double amount
-	) throws InsufficientBalanceException, BackendException, CustomerNotFoundException {
+	) throws InsufficientBalanceException, InvalidAccountException, BackendException {
 
 		// Catching illegal arguments before touching database
-		if ( customerId <= 0 ) {
-			throw new IllegalArgumentException( "Customer ID must be greater than 0" );
-		}
 		if ( accountNumber <= 0 ) {
 			throw new IllegalArgumentException( "Account number must be greater than 0" );
 		}
@@ -432,14 +443,12 @@ public final class BankOperations implements BankingOperations {
 			throw new IllegalArgumentException( "Withdrawal amount must be greater than 0" );
 		}
 
-		// Checking for existing Customer
-		if ( getCustomer( customerId ) == null ) {
-			throw new CustomerNotFoundException( "Customer with ID " + customerId + " not found" );
-		}
-
 		// Checking Account balance to ensure it
 		// has enough funds to withdraw
-		Account acc = getAccount( customerId, accountNumber );
+		Account acc = getAccount( accountNumber ).orElse(null);
+		if ( acc == null ) {
+			throw new InvalidAccountException("Account#" + accountNumber + " does not exist");
+		}
 		if ( acc.getBalance() < amount ) {
 			throw new InsufficientBalanceException( "Withdrawal denied; insufficient funds" );
 		}
@@ -448,8 +457,7 @@ public final class BankOperations implements BankingOperations {
 		final String sqlString =
 			"UPDATE " + Account.TABLE +
 				" SET balance = balance - " + amount +
-				" WHERE number = " + accountNumber + " AND" +
-				" customer_id = " + customerId + ";";
+				" WHERE number = " + accountNumber + ";";
 
 		// Executing statement
 		try (
@@ -493,29 +501,21 @@ public final class BankOperations implements BankingOperations {
 	public void withdraw(
 		Account a,
 		double amount
-	) throws NullPointerException, InsufficientBalanceException, BackendException, CustomerNotFoundException {
-		withdraw( a.getCustomerId(), a.getNumber(), amount );
+	) throws NullPointerException, InsufficientBalanceException, InvalidAccountException, BackendException {
+		withdraw( a.getNumber(), amount );
 	}
 
 
 	@Override
 	public void transfer(
-		int fromCustomerId,
 		long fromAccountNumber,
-		int toCustomerId,
 		long toAccountNumber,
 		double amount
-	) throws InsufficientBalanceException, SelfTransferException, IllegalArgumentException, BackendException {
+	) throws InsufficientBalanceException, SelfTransferException, InvalidAccountException, IllegalArgumentException, BackendException {
 
 		// Catching illegal arguments
-		if ( fromCustomerId <= 0 ) {
-			throw new IllegalArgumentException( "Sender Customer ID must be greater than 0" );
-		}
 		if ( fromAccountNumber <= 0 ) {
 			throw new IllegalArgumentException( "Sender Account number must be greater than 0" );
-		}
-		if ( toCustomerId <= 0 ) {
-			throw new IllegalArgumentException( "Receiver Customer ID must be greater than 0" );
 		}
 		if ( fromAccountNumber <= 0 ) {
 			throw new IllegalArgumentException( "Sender Account number must be greater than 0" );
@@ -525,12 +525,16 @@ public final class BankOperations implements BankingOperations {
 		}
 
 		// Prevents an account from transferring to itself
-		if ( ( fromCustomerId == toCustomerId ) && ( fromAccountNumber == toAccountNumber ) ) {
+		if ( fromAccountNumber == toAccountNumber ) {
 			throw new SelfTransferException( "An account cannot make a transfer to itself" );
 		}
 
 		// Ensuring sender has enough funds
-		if ( getAccount( fromCustomerId, fromAccountNumber ).getBalance() < amount ) {
+		final Account sender = getAccount(fromAccountNumber).orElse(null);
+		if (sender == null) {
+			throw new InvalidAccountException("Account#" + fromAccountNumber + " does not exist");
+		}
+		if ( sender.getBalance() < amount ) {
 			throw new InsufficientBalanceException( "Sending account has insufficient balance for transfer" );
 		}
 
@@ -542,14 +546,12 @@ public final class BankOperations implements BankingOperations {
 		final String deductFromStr =
 			"UPDATE " + Account.TABLE +
 				" SET balance = balance - " + amount +
-				" WHERE number = " + fromAccountNumber + " AND " +
-				" customer_id = " + fromCustomerId;
+				" WHERE number = " + fromAccountNumber + " ;";
 
 		final String addToStr =
 			"UPDATE " + Account.TABLE +
 				" SET balance = balance + " + amount +
-				" WHERE number = " + toAccountNumber + " AND " +
-				" customer_id = " + toCustomerId;
+				" WHERE number = " + toAccountNumber + " ;";
 
 		final String recordStr =
 			"INSERT INTO " + Transaction.TABLE + " (account_number, type, amount, reference, date) VALUES " +
@@ -595,7 +597,6 @@ public final class BankOperations implements BankingOperations {
 			BackendException be = new BackendException( e.getMessage() );
 			be.addSuppressed( e );
 			throw be;
-
 		}
 
 	}
@@ -606,22 +607,59 @@ public final class BankOperations implements BankingOperations {
 		Account from,
 		Account to,
 		double amount
-	) throws InsufficientBalanceException, NullPointerException, IllegalArgumentException, BackendException, SelfTransferException {
-		transfer( from.getCustomerId(), from.getNumber(), to.getCustomerId(), to.getNumber(), amount );
+	) throws InsufficientBalanceException, NullPointerException, IllegalArgumentException, InvalidAccountException, BackendException, SelfTransferException {
+		transfer( from.getNumber(), to.getNumber(), amount );
 	}
 
 
 	@Override
-	public List<Transaction> getTransactionHistory( int customerId ) throws BackendException {
-		// TODO Auto-generated method stub
-		return null;
+	public List<Transaction> getTransactionHistory( long accNumber ) throws IllegalArgumentException, BackendException {
+		
+		// Catching illegal argument
+		if (accNumber <= 0) {
+			throw new IllegalArgumentException("Invalid Account number; must be greater than 0");
+		}		
+		
+		// SQL query
+		final String sqlString = 
+			"SELECT * FROM " + Transaction.TABLE + " WHERE account_number = " + accNumber;
+
+		// Executing query
+		try (
+			Connection conn = DbConnection.get();
+			PreparedStatement stmt = conn.prepareStatement(sqlString);
+		) {
+			
+			final ResultSet rs = stmt.executeQuery();
+
+			// Extracting results
+			List<Transaction> history = new ArrayList<>();
+
+			while (rs.next()) {
+				final int id = rs.getInt("id");
+				final long accountNumber = rs.getLong("account_number");
+				final TransactionType type = TransactionType.valueOf(rs.getString("type"));
+				final double amount = rs.getDouble("amount");
+				final String ref = rs.getString("reference");
+				final Timestamp ts = rs.getTimestamp("date");
+
+				history.add(new Transaction(id, accountNumber, type, amount, ref, ts));
+			}
+
+			return history;
+			
+		} catch (Exception e) {
+			BackendException be = new BackendException( e.getMessage() );
+			be.addSuppressed( e );
+			throw be;
+		}
+		
 	}
 
 
 	@Override
-	public List<Transaction> getTransactionHistory( Customer c ) throws NullPointerException, BackendException {
-		// TODO Auto-generated method stub
-		return null;
+	public List<Transaction> getTransactionHistory( final Account acc ) throws NullPointerException, BackendException {
+		return getTransactionHistory(acc.getNumber());
 	}
 
 

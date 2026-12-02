@@ -1,10 +1,11 @@
 package com.banking.operations;
 
 import java.util.List;
+import java.util.Optional;
 
 import com.banking.exception.BackendException;
-import com.banking.exception.CustomerNotFoundException;
 import com.banking.exception.InsufficientBalanceException;
+import com.banking.exception.InvalidAccountException;
 import com.banking.exception.SelfTransferException;
 import com.banking.model.Account;
 import com.banking.model.Customer;
@@ -31,17 +32,17 @@ public interface BankingOperations {
 	 * @param  customerId Target Customer ID
 	 * @return            Customer data or null on ID miss
 	 */
-	Customer getCustomer( int customerId ) throws BackendException;
+	Optional<Customer> getCustomer( int customerId ) throws BackendException;
 
 
 	/**
-	 * Creates a new Customer Account.
+	 * Creates a new Customer Account and returns its generated Account number.
 	 * 
 	 * @param  a                    Incoming Account info
 	 * @throws NullPointerException If argument is null
 	 * @throws BackendException     For all other Exceptions
 	 */
-	void createAccount( final Account a ) throws NullPointerException, BackendException;
+	long createAccount( final Account a ) throws NullPointerException, BackendException;
 
 
 	/**
@@ -51,9 +52,9 @@ public interface BankingOperations {
 	 * @param  accountNumber    Target Account number
 	 * @throws BackendException For all exceptions
 	 */
-	Account getAccount( int customerId, long accountNumber ) throws BackendException;
+	Optional<Account> getAccount( long accountNumber ) throws BackendException;
 
-
+	
 	/**
 	 * Returns all Accounts with the given Customer ID.
 	 * 
@@ -78,17 +79,16 @@ public interface BankingOperations {
 	 * Searches for the Account matching the given Customer ID and Account number
 	 * and makes a deposit into it.
 	 * 
-	 * @param  customerId               Target Customer ID
 	 * @param  accountNumber            Target Account number
 	 * @param  amount                   Amount to deposit
 	 * @throws IllegalArgumentException If deposit amount is less than 0
+	 * @throws InvalidAccountException	If target Account doesn't exist
 	 * @throws BackendException         For all exceptions
 	 */
 	void deposit(
-		int customerId,
 		long accountNumber,
 		double amount
-	) throws IllegalArgumentException, CustomerNotFoundException, BackendException;
+	) throws IllegalArgumentException, InvalidAccountException, BackendException;
 
 
 	/**
@@ -98,30 +98,30 @@ public interface BankingOperations {
 	 * @param  amount                   Amount to deposit
 	 * @throws NullPointerException     If provided account is null
 	 * @throws IllegalArgumentException If deposit amount is less than 0
+	 * @throws InvalidAccountException	If target Account doesn't exist
 	 * @throws BackendException         For all otherexceptions
 	 */
 	void deposit(
 		final Account a,
 		double amount
-	) throws NullPointerException, IllegalArgumentException, CustomerNotFoundException, BackendException;
+	) throws NullPointerException, IllegalArgumentException, InvalidAccountException, BackendException;
 
 
 	/**
 	 * Searches for the Account matching the given Customer ID and Account number
 	 * and makes a withdrawal.
 	 * 
-	 * @param  customerId                   Target Customer ID
 	 * @param  accountNumber                Target Account number
 	 * @param  amount                       Amount to withdraw
 	 * @throws InsufficientBalanceException If target account has less balance than
 	 *                                      the withdrawal amount
+	 * @throws InvalidAccountException		If Account of the given number does not exist
 	 * @throws BackendException             For all other Exceptions
 	 */
 	void withdraw(
-		int customerId,
 		long accountNumber,
 		double amount
-	) throws InsufficientBalanceException, CustomerNotFoundException, BackendException;
+	) throws InsufficientBalanceException, InvalidAccountException, BackendException;
 
 
 	/**
@@ -132,12 +132,13 @@ public interface BankingOperations {
 	 * @throws NullPointerException         If given Account is null
 	 * @throws InsufficientBalanceException If target account has less balance than
 	 *                                      the withdrawal amount
+	 * @throws InvalidAccountException		If Account of the given number does not exist
 	 * @throws BackendException             For all other Exceptions
 	 */
 	void withdraw(
 		final Account a,
 		double amount
-	) throws NullPointerException, InsufficientBalanceException, CustomerNotFoundException, BackendException;
+	) throws NullPointerException, InsufficientBalanceException, InvalidAccountException, BackendException;
 
 
 	/**
@@ -146,24 +147,21 @@ public interface BankingOperations {
 	 * or more accounts do not exist 2) "from" account has insufficient funds or 3)
 	 * an unexpected error occurs during the transfer.
 	 * 
-	 * @param  fromCustomerId               Customer ID of the sending Account
 	 * @param  fromAccountNumber            number of the sending Account
-	 * @param  toCustomerId                 Customer ID of the receiving Account
 	 * @param  toAccountNumber              number of receiving Account
 	 * @param  amount                       Amount to transfer
 	 * @throws InsufficientBalanceException If sending Account does not have enough
 	 *                                      funds to transfer
+	 * @throws InvalidAccountException		If sending account doesn't exist
 	 * @throws SelfTransferException		If sending and receiving Account are the same
 	 * @throws IllegalArgumentException     If transfer amount is not greater than 0
 	 * @throws BackendException             For all other Exceptions
 	 */
 	void transfer(
-		int fromCustomerId,
 		long fromAccountNumber,
-		int toCustomerId,
 		long toAccountNumber,
 		double amount
-	) throws InsufficientBalanceException, SelfTransferException, IllegalArgumentException, BackendException;
+	) throws InsufficientBalanceException, SelfTransferException, InvalidAccountException, IllegalArgumentException, BackendException;
 
 
 	/**
@@ -179,6 +177,7 @@ public interface BankingOperations {
 	 *                                      funds to transfer
 	 * @throws NullPointerException         If either Account is null
 	 * @throws SelfTransferException		If sending and receiving Account are the same
+	 * @throws InvalidAccountException		If sending account doesn't exist
 	 * @throws IllegalArgumentException     If transfer amount is not greater than 0
 	 * @throws BackendException             For all other Exceptions
 	 */
@@ -186,26 +185,28 @@ public interface BankingOperations {
 		Account from,
 		Account to,
 		double amount
-	) throws InsufficientBalanceException, NullPointerException, SelfTransferException, IllegalArgumentException, BackendException;
+	) throws InsufficientBalanceException, NullPointerException, SelfTransferException, InvalidAccountException, IllegalArgumentException, BackendException;
 
 
 	/**
-	 * Returns all Transactions associated with the given Customer ID. May return an
+	 * Returns all Transactions associated with the given Account number. May return an
 	 * empty list.
 	 * 
-	 * @param  customerId       Target Customer ID
-	 * @throws BackendException For all exceptions
+	 * @param  accNumber       				Target Account number
+	 * @throws IllegalArgumentException		If number is <= 0
+	 * @throws BackendException 			For all exceptions
 	 */
-	List<Transaction> getTransactionHistory( int customerId ) throws BackendException;
+	List<Transaction> getTransactionHistory( long accNumber ) throws IllegalArgumentException, BackendException;
 
 
 	/**
-	 * Returns all of the given Customer's Transactions. May return an empty list
+	 * Returns all Transactions associated with the given Account. May return an
+	 * empty list.
 	 * 
-	 * @param  c                    Target Customer
-	 * @throws NullPointerException If given Customer is null
-	 * @throws BackendException     For all other Exceptions
+	 * @param acc 					Target Account
+	 * @throws NullPointerException	If given Account is null
+	 * @throws BackendException 	For all exceptions
 	 */
-	List<Transaction> getTransactionHistory( final Customer c ) throws NullPointerException, BackendException;
-
+	List<Transaction> getTransactionHistory( final Account acc ) throws NullPointerException, BackendException;
+	
 }
