@@ -13,6 +13,7 @@ import com.banking.exception.CustomerNotFoundException;
 import com.banking.model.Account;
 import com.banking.model.Customer;
 import com.banking.model.Transaction;
+import com.banking.model.TransactionSummary;
 import com.banking.operations.BankingOperations;
 import com.banking.utility.InputUtility;
 
@@ -107,10 +108,14 @@ public class Main {
 
 		// Displaying details
 		final List<String> headers = Arrays.asList( "ID", "NAME", "EMAIL", "PHONE" );
-		List<List<String>> rows = new ArrayList<>();
-		rows.add( Arrays.asList( String.valueOf( c.getId() ), c.getName(), c.getEmail(), c.getPhone() ) );
+		final List<Object> row = Arrays.asList( 
+			c.getId(), 
+			c.getName(), 
+			c.getEmail(), 
+			c.getPhone() 
+		);
 
-		InputUtility.printTable( headers, rows, 20 );
+		InputUtility.printTable( headers, Arrays.asList(row), 20 );
 	}
 
 
@@ -464,8 +469,8 @@ public class Main {
 		// Displaying Account info \w balance
 		System.out.println();
 		final List<String> headers = Arrays.asList( "NUMBER", "TYPE", "BALANCE", "DATE CREATED" );
-		final List<String> row = Arrays.asList(
-			String.valueOf( acc.getNumber() ),
+		final List<Object> row = Arrays.asList(
+			acc.getNumber(),
 			acc.getAccountType().getValue(),
 			"$%.2f".formatted( acc.getBalance() ),
 			acc.getDate().toString()
@@ -571,7 +576,9 @@ public class Main {
 		try {
 			transactions = backend.getTransactionHistory(accNumber);
 		} catch (Exception e) {
-			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET );
+			System.out.println( 
+				InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET 
+			);
 			return;
 		}
 
@@ -580,14 +587,13 @@ public class Main {
 		
 		// Converting each transaction to a list
 		// of the properties it'll be displayed as
-		final List<List<String>> rows = transactions.stream()
-			.map(t -> Arrays.asList(
-					String.valueOf(t.getAmount()),
-					String.valueOf(t.getType()),
-					String.valueOf(t.getDate()),
-					t.getReference()
-				)
-			)
+		final List<List<Object>> rows = transactions.stream()
+			.map(t -> Arrays.<Object>asList(
+				t.getAmount(),
+				t.getType(),
+				t.getDate(),
+				t.getReference()
+			))
 			.toList();
 		
 		System.out.println();
@@ -595,6 +601,94 @@ public class Main {
 			
 	}
 
+	
+	// Initiates "View Transaction Summary" dialogue
+	private static void viewTransactionSummary( final Scanner sc ) throws CustomerNotFoundException, BackendException {
+
+		// Connecting to backend
+		final BankOperations backend = BankOperations.getInstance();
+
+		// Asking user how they'd like to select Transaction
+		final int choice = InputUtility.selectMenuOption(sc, Arrays.asList(
+			"Select by Transaction ID", 
+			"Select by reference string"
+		));
+		
+		// Getting summary
+		final TransactionSummary summary;
+		
+		switch (choice) {
+				
+			// Selecting by Transaction ID
+			case 1:
+				
+				System.out.print("\tEnter Transaction ID: ");
+				final int id = InputUtility.getNonNegativeInt(sc, false);
+				summary = backend.getTransactionSummary(id).orElse(null);
+				
+				break;
+
+			// Selecting by reference string
+			case 2:
+				
+				System.out.print("\tEnter Transaction reference: ");
+				final String ref = InputUtility.getNonEmptyString(sc, false);
+				summary = backend.getTransactionSummary(ref).orElse(null);
+				
+				break;
+
+			default:
+				System.out.println(
+					InputUtility.ANSI_RED + 
+					"\nUnexpected error: menu select returned invalid option " + choice + 
+					InputUtility.ANSI_RESET
+				);
+				return;
+				
+		}
+		
+		// No summary was found
+		if (summary == null) {
+			System.out.println(
+				InputUtility.ANSI_YELLOW + 
+				"\nNo transaction found" + 
+				InputUtility.ANSI_RESET
+			);
+			return;
+		}
+
+		// Displaying as table
+		final List<String> headers = Arrays.asList(
+			"FROM ID",
+			"FROM ACCOUNT",
+			"TO ID",
+			"TO ACCOUNT",
+			"AMOUNT",
+			"TYPE",
+			"DATE",
+			"REFERENCE"
+		);
+
+		final List<Object> row = Arrays.asList(
+			summary.getFromTransactionId(),
+			summary.getFromAccountNumber(),
+			summary.getToTransactionId().orElse(null),
+			summary.getToAccountNumber().orElse(null),
+			summary.getAmount(),
+			summary.getType(),
+			summary.getDate(),
+			summary.getReference()
+		);
+
+		System.out.println();
+		InputUtility.printTable(
+			headers, 
+			Arrays.asList(row), 
+			Arrays.asList(15, 15, 15, 15, 15, 15, 25, 40)
+		);
+
+	}
+	
 	
 	public static void main( String[] args ) {
 
@@ -604,15 +698,15 @@ public class Main {
 		// Main menu loop
 		int choice = -1;
 
-		while ( choice != 9 ) {
+		while ( choice != 10 ) {
 
 			InputUtility.clearScreen();
 
 			// Printing header /w title
 			System.out.println();
-			System.out.println( "====================================" );
+			System.out.println( "=======================================" );
 			System.out.println( "       BANKING MANAGEMENT SYSTEM" );
-			System.out.println( "====================================" );
+			System.out.println( "=======================================" );
 			System.out.println();
 
 			// Displaying Options
@@ -625,9 +719,9 @@ public class Main {
 				"Check Account Balance",
 				"Transfer Money",
 				"View Transaction History",
+				"View Transaction Summary",
 				"Exit"
 			));
-			
 
 			// sc.nextLine();
 			System.out.println();
@@ -670,10 +764,13 @@ public class Main {
 
 					case 8:
 						viewTransactionHistory( sc );
-						;
 						break;
 
 					case 9:
+						viewTransactionSummary(sc);
+						break;
+					
+					case 10:
 						break;
 
 					default:
@@ -683,12 +780,19 @@ public class Main {
 				}
 
 			} catch ( Exception e ) {
-				System.out.println(InputUtility.ANSI_RED + "\n" + e.getMessage() + InputUtility.ANSI_RESET);
+				System.out.println(
+					InputUtility.ANSI_RED + "\n" + 
+					e.getMessage() + 
+					InputUtility.ANSI_RESET
+				);
+
+				// DEBUG
+				e.printStackTrace();
 			}
 			
 			// Prompts to continue so any output
 			// by the action isn't overwritten immediately
-			if ( choice != 9 ) {
+			if ( choice != 10 ) {
 
 				System.out.print( "\nPress ENTER to continue" );
 				sc.nextLine();

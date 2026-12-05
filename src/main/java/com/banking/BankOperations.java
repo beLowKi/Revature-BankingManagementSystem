@@ -22,6 +22,7 @@ import com.banking.exception.SelfTransferException;
 import com.banking.model.Account;
 import com.banking.model.Customer;
 import com.banking.model.Transaction;
+import com.banking.model.TransactionSummary;
 import com.banking.operations.BankingOperations;
 import com.mysql.cj.jdbc.exceptions.MysqlDataTruncation;
 
@@ -55,6 +56,7 @@ public final class BankOperations implements BankingOperations {
 
 
 	// Initializes model tables in database
+	// @formatter:off
 	private void init() throws BackendException {
 
 		// Executing statements
@@ -108,6 +110,38 @@ public final class BankOperations implements BankingOperations {
 				");"
 			);
 
+			// Creates a view of transaction summaries where each row describes a transaction
+			PreparedStatement createTransSummaries = conn.prepareStatement(
+				"CREATE VIEW IF NOT EXISTS " + TransactionSummary.VIEW + " AS " +
+				"SELECT " +
+				"    t1.id AS from_transaction_id, " +
+				"    t1.account_number AS from_account_number, " +
+				"    t2.id AS to_transaction_id, " +
+				"    t2.account_number AS to_account_number, " +
+				"    ABS(t1.amount) AS amount, " +
+				"    t1.type AS type, " +
+				"    t1.reference AS reference, " +
+				"    t1.date AS date " +
+				"FROM transactions t1 " +
+				"JOIN transactions t2 " +
+				"    ON t1.reference = t2.reference " +
+				"   AND t1.id < t2.id " +
+				"WHERE t1.type = 'TRANSFER' " +
+				"  AND t2.type = 'TRANSFER' " +
+				"UNION ALL " +
+				"SELECT " +
+				"    t.id AS from_transaction_id, " +
+				"    t.account_number AS from_account_number, " +
+				"    NULL AS to_transaction_id, " +
+				"    NULL AS to_account_number, " +
+				"    ABS(t.amount) AS amount, " +
+				"    t.type AS type, " +
+				"    t.reference AS reference, " +
+				"    t.date AS date " +
+				"FROM transactions t " +
+				"WHERE t.type <> 'TRANSFER'"
+			);
+
 			// Creates index for 'transactions' (account_number) to
 			// optimize transaction history queries
 			PreparedStatement createTransactionAccountNumIndex = conn.prepareStatement(
@@ -126,6 +160,8 @@ public final class BankOperations implements BankingOperations {
 			createAccountsCustomerIdIndex.execute();
 
 			createTransactions.executeUpdate();
+			createTransSummaries.execute();
+			
 			createTransactionAccountNumIndex.execute();
 
 			conn.commit();
@@ -147,16 +183,17 @@ public final class BankOperations implements BankingOperations {
 			throw new NullPointerException( "Customer must not be null" );
 		}
 
-		// SQL Query
-		// @formatter:off
-		final String sqlString = ( 
-			"INSERT INTO " + Customer.TABLE + " (name, email, phone) VALUES \n" +
-				"( \"" + c.getName() + "\", \"" + c.getEmail() + "\", \"" + c.getPhone() + "\");"
-		);
-		// @formatter:on
-
 		// Executing query
-		try ( Connection conn = DbConnection.get(); PreparedStatement stmt = conn.prepareStatement( sqlString ) ) {
+		try ( 
+			Connection conn = DbConnection.get(); 
+			PreparedStatement stmt = conn.prepareStatement( 
+				"INSERT INTO " + Customer.TABLE + " (name, email, phone) VALUES (?, ?, ?)" 
+			);
+		) {
+
+			stmt.setString(1, c.getName());
+			stmt.setString(2, c.getEmail());
+			stmt.setString(3, c.getPhone());
 
 			// 'false' is returned because query was successfully
 			// sent to the database but, for some reason, failed to
@@ -168,8 +205,8 @@ public final class BankOperations implements BankingOperations {
 		} catch ( BackendException e ) {
 			throw e;
 
-			// This exception is thrown when VARCHARs, like all of Customer's String
-			// fields, exceed their character limit.
+		// This exception is thrown when VARCHARs, like all of Customer's String
+		// fields, exceed their character limit.
 		} catch ( MysqlDataTruncation e ) {
 			BackendException be = new BackendException( "Invalid string input; " + e.getMessage() );
 			be.addSuppressed( e );
@@ -192,24 +229,23 @@ public final class BankOperations implements BankingOperations {
 			return Optional.empty();
 		}
 
-		// SQL Query
-		final String sqlString = "SELECT * FROM " + Customer.TABLE + " WHERE id = " + customerId + " LIMIT 1;";
-
 		// Executing query
-		try ( Connection conn = DbConnection.get(); PreparedStatement stmt = conn.prepareStatement( sqlString ) ) {
+		try ( 
+			Connection conn = DbConnection.get(); 
+			PreparedStatement stmt = conn.prepareStatement( 
+				"SELECT * FROM " + Customer.TABLE + " WHERE id = ? LIMIT 1;"
+			);
+		) {
 
+			stmt.setInt(1, customerId);
+			
 			ResultSet result = stmt.executeQuery();
 			if ( !result.next() ) {
 				return Optional.empty();
 			}
 
 			// Converting returned row into a Customer object
-			final int id = result.getInt( "id" );
-			final String name = result.getString( "name" );
-			final String email = result.getString( "email" );
-			final String phone = result.getString( "phone" );
-
-			return Optional.of(new Customer( id, name, email, phone ));
+			return Optional.of(mapCustomerRow(result));
 
 		} catch ( Exception e ) {
 			BackendException be = new BackendException( "Error getting Customer: " + e.getMessage() );
@@ -228,18 +264,22 @@ public final class BankOperations implements BankingOperations {
 			throw new NullPointerException( "Account cannot be null" );
 		}
 
-		// SQL query
-		// @formatter:off
-		final String sqlString = (
-			"INSERT INTO " + Account.TABLE + " (customer_id, account_type, balance, date)" +
-			" VALUES (" + a.getCustomerId() + ", \"" + a.getAccountType().getValue() + "\", " +
-			a.getBalance() + ", \"" + a.getDate() + "\");"
-		);
-		// @formatter:on
-
 		// Executing query
-		try ( Connection conn = DbConnection.get(); PreparedStatement stmt = conn.prepareStatement( sqlString, PreparedStatement.RETURN_GENERATED_KEYS ) ) {
+		try ( 
+			Connection conn = DbConnection.get(); 
+			PreparedStatement stmt = conn.prepareStatement( 
+				"INSERT INTO " + Account.TABLE + " (customer_id, account_type, balance, date) VALUES (?, ?, ?, ?)", 
 
+				// This option allows the returning of the DB-generated Account.id
+				PreparedStatement.RETURN_GENERATED_KEYS 
+			); 
+		) {
+
+			stmt.setInt(1, a.getCustomerId());
+			stmt.setString(2, a.getAccountType().getValue());
+			stmt.setDouble(3, a.getBalance());
+			stmt.setDate(4, a.getDate());
+			
 			// Return should be 1 for the number of rows inserted
 			if ( stmt.executeUpdate() != 1 ) {
 				throw new BackendException( "Failed to store data" );
@@ -271,17 +311,15 @@ public final class BankOperations implements BankingOperations {
 			return Optional.empty();
 		}
 
-		// SQL Query
-		final String sqlString =
-			"SELECT * FROM " + Account.TABLE +
-				" WHERE number = " + accountNumber +
-				" LIMIT 1;";
-
 		// Executing query
 		try (
 			Connection conn = DbConnection.get();
-			PreparedStatement stmt = conn.prepareStatement( sqlString )
+			PreparedStatement stmt = conn.prepareStatement(
+				"SELECT * FROM " + Account.TABLE + " WHERE number = ? LIMIT 1;" 
+			)
 		) {
+
+			stmt.setLong(1, accountNumber);
 
 			ResultSet result = stmt.executeQuery();
 			if ( !result.next() ) {
@@ -289,13 +327,7 @@ public final class BankOperations implements BankingOperations {
 			}
 
 			// Loading Account 
-			final long number = result.getLong( "number" );
-			final int actualCustomerId = result.getInt( "customer_id" );
-			final AccountType type = AccountType.valueOf( result.getString( "account_type" ) );
-			final double balance = result.getDouble( "balance" );
-			final Date date = result.getDate( "date" );
-
-			return Optional.of(new Account( number, actualCustomerId, type, balance, date ));
+			return Optional.of(mapAccountRow(result));
 
 		} catch ( Exception e ) {
 			BackendException be = new BackendException( "Error getting Account: " + e.getMessage() );
@@ -314,28 +346,22 @@ public final class BankOperations implements BankingOperations {
 			throw new IllegalArgumentException( "Customer ID must be greater than 0" );
 		}
 
-		// SQL Query
-		final String sqlString = "SELECT * FROM " + Account.TABLE + " WHERE customer_id = " + customerId;
-
 		// Executing statement
 		try (
 			Connection conn = DbConnection.get();
-			PreparedStatement stmt = conn.prepareStatement( sqlString )
+			PreparedStatement stmt = conn.prepareStatement(
+				"SELECT * FROM " + Account.TABLE + " WHERE customer_id = ?;"
+			)
 		) {
 
+			stmt.setInt(1, customerId);
+			
 			ResultSet results = stmt.executeQuery();
 			List<Account> accounts = new ArrayList<>();
 
 			// Extracting Accounts
 			while ( results.next() ) {
-
-				final long number = results.getLong( "number" );
-				final AccountType type = AccountType.valueOf( results.getString( "account_type" ) );
-				final double balance = results.getDouble( "balance" );
-				final Date date = results.getDate( "date" );
-
-				accounts.add( new Account( number, customerId, type, balance, date ) );
-
+				accounts.add( mapAccountRow(results) );
 			}
 
 			return accounts;
@@ -374,21 +400,20 @@ public final class BankOperations implements BankingOperations {
 		if ( getAccount(accountNumber).isEmpty() ) {
 			throw new InvalidAccountException("Account#" + accountNumber + " does not exist");
 		}
-		
-		// SQL Query
-		final String sqlString =
-			"UPDATE " + Account.TABLE +
-				" SET balance = balance + " + amount +
-				" WHERE number = " + accountNumber + ";";
 
 		// Executing statement
 		try (
 			Connection conn = DbConnection.get();
-			PreparedStatement stmt = conn.prepareStatement( sqlString );
+			PreparedStatement stmt = conn.prepareStatement(
+				"UPDATE " + Account.TABLE + " SET balance = balance + ? WHERE number = ?;"
+			);
 			PreparedStatement recordTransaction = prepTransactionStmt( conn );
 		) {
 
 			conn.setAutoCommit( false );
+
+			stmt.setDouble(1, amount);
+			stmt.setLong(2, accountNumber);
 
 			if ( stmt.executeUpdate() != 1 ) {
 				conn.rollback();
@@ -453,20 +478,19 @@ public final class BankOperations implements BankingOperations {
 			throw new InsufficientBalanceException( "Withdrawal denied; insufficient funds" );
 		}
 
-		// SQL Query
-		final String sqlString =
-			"UPDATE " + Account.TABLE +
-				" SET balance = balance - " + amount +
-				" WHERE number = " + accountNumber + ";";
-
 		// Executing statement
 		try (
 			Connection conn = DbConnection.get();
-			PreparedStatement stmt = conn.prepareStatement( sqlString );
+			PreparedStatement stmt = conn.prepareStatement(
+				"UPDATE " + Account.TABLE + " SET balance = balance - ? WHERE number = ?;"
+			);
 			PreparedStatement recordTransaction = prepTransactionStmt( conn );
 		) {
 			
 			conn.setAutoCommit( false );
+			
+			stmt.setDouble(1, amount);
+			stmt.setLong(2, accountNumber);
 			
 			if ( stmt.executeUpdate() != 1 ) {
 				throw new BackendException( "Failed to update Account balance" );
@@ -543,46 +567,71 @@ public final class BankOperations implements BankingOperations {
 		final UUID ref = genTransactionRef();
 
 		// SQL Queries
-		final String deductFromStr =
-			"UPDATE " + Account.TABLE +
-				" SET balance = balance - " + amount +
-				" WHERE number = " + fromAccountNumber + " ;";
+		// final String deductFromStr =
+		// 	"UPDATE " + Account.TABLE +
+		// 		" SET balance = balance - " + amount +
+		// 		" WHERE number = " + fromAccountNumber + " ;";
 
-		final String addToStr =
-			"UPDATE " + Account.TABLE +
-				" SET balance = balance + " + amount +
-				" WHERE number = " + toAccountNumber + " ;";
+		// final String addToStr =
+		// 	"UPDATE " + Account.TABLE +
+		// 		" SET balance = balance + " + amount +
+		// 		" WHERE number = " + toAccountNumber + " ;";
 
-		final String recordStr =
-			"INSERT INTO " + Transaction.TABLE + " (account_number, type, amount, reference, date) VALUES " +
-				" (" + fromAccountNumber + ", \"" + TransactionType.TRANSFER.getValue() + "\", " + -amount + ", \""
-				+ ref + "\", \"" + date + "\"), " +
-				" (" + toAccountNumber + ", \"" + TransactionType.TRANSFER.getValue() + "\", " + amount + ", \"" + ref
-				+ "\", \""
-				+ date + "\") ";
+		// final String recordStr =
+		// 	"INSERT INTO " + Transaction.TABLE + " (account_number, type, amount, reference, date) VALUES " +
+		// 		" (" + fromAccountNumber + ", \"" + TransactionType.TRANSFER.getValue() + "\", " + -amount + ", \""
+		// 		+ ref + "\", \"" + date + "\"), " +
+		// 		" (" + toAccountNumber + ", \"" + TransactionType.TRANSFER.getValue() + "\", " + amount + ", \"" + ref
+		// 		+ "\", \""
+		// 		+ date + "\") ";
 
 		try (
 			Connection conn = DbConnection.get();
-			PreparedStatement deduct = conn.prepareStatement( deductFromStr );
-			PreparedStatement addTo = conn.prepareStatement( addToStr );
-			PreparedStatement record = conn.prepareStatement( recordStr );
+			PreparedStatement deduct = conn.prepareStatement(
+				"UPDATE " + Account.TABLE + " SET balance = balance - ? WHERE number = ?"
+			);
+			PreparedStatement addTo = conn.prepareStatement(
+				"UPDATE " + Account.TABLE + " SET balance = balance + ? WHERE number = ?"
+			);
+			PreparedStatement record = conn.prepareStatement(
+				"INSERT INTO " + Transaction.TABLE + " (account_number, type, amount, reference, date) VALUES " +
+				"(?, ?, ?, ?, ?), (?, ?, ?, ?, ?);"
+			);
 		) {
 
 			conn.setAutoCommit( false );
 
 			// Deducting balance from sender
+			deduct.setDouble(1, amount);
+			deduct.setLong(2, fromAccountNumber);
+			
 			if ( deduct.executeUpdate() != 1 ) {
 				conn.rollback();
 				throw new BackendException( "Failed to deduct balance from sender account" );
 			}
 
 			// Adding to receiver balance
+			addTo.setDouble(1, amount);
+			addTo.setLong(2, toAccountNumber);
+			
 			if ( addTo.executeUpdate() != 1 ) {
 				conn.rollback();
 				throw new BackendException( "Failed to increase balance of receiver account" );
 			}
 
 			// Recording transaction
+			record.setLong(1, fromAccountNumber);
+			record.setString(2, TransactionType.TRANSFER.getValue());
+			record.setDouble(3, -amount);
+			record.setString(4, ref.toString());
+			record.setTimestamp(5, date);
+
+			record.setLong(6, toAccountNumber);
+			record.setString(7, TransactionType.TRANSFER.getValue());
+			record.setDouble(8, amount);
+			record.setString(9, ref.toString());
+			record.setTimestamp(10, date);
+			
 			if ( record.executeUpdate() != 2 ) {
 				conn.rollback();
 				throw new BackendException( "Failed to update transaction history" );
@@ -619,31 +668,23 @@ public final class BankOperations implements BankingOperations {
 		if (accNumber <= 0) {
 			throw new IllegalArgumentException("Invalid Account number; must be greater than 0");
 		}		
-		
-		// SQL query
-		final String sqlString = 
-			"SELECT * FROM " + Transaction.TABLE + " WHERE account_number = " + accNumber;
 
 		// Executing query
 		try (
 			Connection conn = DbConnection.get();
-			PreparedStatement stmt = conn.prepareStatement(sqlString);
+			PreparedStatement stmt = conn.prepareStatement(
+				"SELECT * FROM " + Transaction.TABLE + " WHERE account_number = ?"
+			);
 		) {
 			
+			stmt.setLong(1, accNumber);
 			final ResultSet rs = stmt.executeQuery();
 
 			// Extracting results
 			List<Transaction> history = new ArrayList<>();
 
 			while (rs.next()) {
-				final int id = rs.getInt("id");
-				final long accountNumber = rs.getLong("account_number");
-				final TransactionType type = TransactionType.valueOf(rs.getString("type"));
-				final double amount = rs.getDouble("amount");
-				final String ref = rs.getString("reference");
-				final Timestamp ts = rs.getTimestamp("date");
-
-				history.add(new Transaction(id, accountNumber, type, amount, ref, ts));
+				history.add(mapTransactionRow(rs));
 			}
 
 			return history;
@@ -661,6 +702,157 @@ public final class BankOperations implements BankingOperations {
 	public List<Transaction> getTransactionHistory( final Account acc ) throws NullPointerException, BackendException {
 		return getTransactionHistory(acc.getNumber());
 	}
+
+
+	@Override
+	public Optional<Transaction> getTransaction( 
+		final int transId 
+	) throws IllegalArgumentException, BackendException {
+
+		// Catching illegal argument
+		if (transId <= 0) {
+			throw new IllegalArgumentException("Invalid Transaction ID; must be greater than 0");
+		}
+
+		// Executing query
+		try (
+			Connection conn = DbConnection.get();
+			PreparedStatement stmt = conn.prepareStatement(
+				"SELECT * FROM " + Transaction.TABLE + " WHERE id = ?"
+			);
+		) {
+
+			stmt.setInt(1, transId);
+
+			ResultSet rs = stmt.executeQuery();
+			if (!rs.next()) {
+				return Optional.empty();
+			}
+
+			return Optional.of(mapTransactionRow(rs));
+
+			
+		} catch (Exception e) {
+			BackendException be = new BackendException(e.getMessage());
+			be.addSuppressed(e);
+			throw be;
+		}
+
+	}
+	
+
+	@Override
+	public List<Transaction> getTransactions( 
+		final String ref 
+	) throws NullPointerException, BackendException {
+
+		// Catching illegal argument
+		if (ref == null) {
+			throw new NullPointerException("Invalid reference; cannot be null");
+		}
+
+		List<Transaction> transactions = new ArrayList<>();
+		
+		// Executing query
+		try (
+			Connection conn = DbConnection.get();
+			PreparedStatement stmt = conn.prepareStatement(
+				"SELECT * FROM " + Transaction.TABLE + " WHERE ref = ?"
+			);
+		) {
+			
+			stmt.setString(1, ref);
+			ResultSet rs = stmt.executeQuery();
+			
+			// Mapping results to Transaction(s)
+			while (rs.next()) {
+				transactions.add(mapTransactionRow(rs));
+			}
+			
+		} catch (Exception e) {
+			BackendException be = new BackendException(e.getMessage());
+			be.addSuppressed(e);
+			throw be;
+		}
+
+		return transactions;
+		
+	}
+
+
+    @Override
+    public Optional<TransactionSummary> getTransactionSummary(
+		int transId
+	) throws IllegalArgumentException, BackendException {
+
+		// Catching illegal arguments
+		if (transId <= 0) {
+			throw new IllegalArgumentException("Invalid Transaction ID; must be greater than 0");
+		}
+
+		// Executing query
+		try (
+			Connection conn = DbConnection.get();
+			PreparedStatement stmt = conn.prepareStatement(
+				"SELECT * FROM " + TransactionSummary.VIEW + " WHERE from_transaction_id = ?"
+			);
+		) {
+
+			stmt.setInt(1, transId);
+			ResultSet rs = stmt.executeQuery();
+
+			// Mapping to TransactionSummary
+			if (!rs.next()) {
+				return Optional.empty();
+			}
+
+			return Optional.of(mapTransactionSummaryRow(rs));
+			
+		} catch (Exception e) {
+			BackendException be = new BackendException(e.getMessage());
+			be.addSuppressed(e);
+			throw be;
+		}
+		
+    }
+
+
+    @Override
+    public Optional<TransactionSummary> getTransactionSummary(
+		String ref
+	) throws NullPointerException, BackendException {
+        
+		// Catching illegal argument
+		if (ref == null) {
+			throw new NullPointerException("Invalid reference; cannot be null");
+		}
+
+		// Executing query
+		try (
+			Connection conn = DbConnection.get();
+			PreparedStatement stmt = conn.prepareStatement(
+				"SELECT * FROM " + TransactionSummary.VIEW + " WHERE reference = ?"
+			);
+		) {
+
+			stmt.setString(1, ref);
+			ResultSet rs = stmt.executeQuery();
+
+			// Catching when 0 summaries are returned
+			if (!rs.next()) {
+				return Optional.empty();
+			}
+
+			// Mapping to TransactionSummary
+			return Optional.of(mapTransactionSummaryRow(rs));
+
+		} catch (Exception e) {
+			BackendException be = new BackendException(e.getMessage());
+			be.addSuppressed(e);
+			throw be;
+		} 
+		
+    }
 
 
 	/**
@@ -710,4 +902,73 @@ public final class BankOperations implements BankingOperations {
 		return conn.prepareStatement( recordTransactionStr );
 	}
 
+
+	// Maps the current row of a ResultSet to a Customer.
+	private Customer mapCustomerRow(ResultSet rs) throws SQLException {
+		final int id = rs.getInt( "id" );
+		final String name = rs.getString( "name" );
+		final String email = rs.getString( "email" );
+		final String phone = rs.getString( "phone" );
+		return new Customer( id, name, email, phone );
+	}
+
+
+	// Maps the current row of a ResultSet to an Account.
+	private Account mapAccountRow(
+		ResultSet rs
+	) throws SQLException, IllegalArgumentException {
+		
+		final long number = rs.getLong( "number" );
+		final int actualCustomerId = rs.getInt( "customer_id" );
+		final AccountType type = AccountType.valueOf( rs.getString( "account_type" ) );
+		final double balance = rs.getDouble( "balance" );
+		final Date date = rs.getDate( "date" );
+		return new Account( number, actualCustomerId, type, balance, date );
+
+	}
+
+
+	// Maps the current row of a ResultSet to a Transaction.
+	private Transaction mapTransactionRow(
+		ResultSet rs
+	) throws SQLException, IllegalArgumentException {
+		
+		final int id = rs.getInt("id");
+		final long accountNumber = rs.getLong("account_number");
+		final TransactionType type = TransactionType.valueOf(rs.getString("type"));
+		final double amount = rs.getDouble("amount");
+		final String ref = rs.getString("reference");
+		final Timestamp ts = rs.getTimestamp("date");
+		return new Transaction(id, accountNumber, type, amount, ref, ts);
+
+	}
+
+
+	// Maps the current row of a ResultSet to a TransactionSummary
+	private TransactionSummary mapTransactionSummaryRow(
+		ResultSet rs
+	) throws SQLException, IllegalArgumentException {
+		
+		final int fromTransactionId = rs.getInt("from_transaction_id");
+		final long fromAccountNumber = rs.getLong("from_account_number");
+		final Integer toTransactionId = (Integer)rs.getObject("to_transaction_id");
+		final Long toAccountNumber = (Long)rs.getObject("to_account_number");
+		final double amount = rs.getDouble("amount");
+		final TransactionType type = TransactionType.valueOf(rs.getString("type"));
+		final String reference = rs.getString("reference");
+		final Timestamp date = rs.getTimestamp("date");
+
+		return new TransactionSummary(
+			fromTransactionId, 
+			fromAccountNumber, 
+			toTransactionId, 
+			toAccountNumber, 
+			amount, 
+			type, 
+			reference, 
+			date
+		);
+
+	}
+	
 }

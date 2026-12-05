@@ -199,6 +199,9 @@ public final class InputUtility {
 	/**
 	 * Prints an enumerated display of the given option strings and prompts the user
 	 * to make a selection. Returns the number selected, not the index.
+	 * 
+	 * @param sc 		Scanner object to get user selection
+	 * @param options 	List of options to print
 	 */
 	public static Integer selectMenuOption( final Scanner sc, final List<String> options ) {
 
@@ -242,7 +245,7 @@ public final class InputUtility {
 	 */
 	public static void printTable(
 		final List<String> headers,
-		final List<List<String>> rows,
+		final List<List<Object>> rows,
 		int colWidth
 	) {
 
@@ -262,7 +265,7 @@ public final class InputUtility {
 	 */
 	public static void printTable(
 		final List<String> headers,
-		final List<List<String>> rows,
+		final List<List<Object>> rows,
 		List<Integer> colWidths
 	) {
 		
@@ -293,7 +296,7 @@ public final class InputUtility {
 		System.out.println(div);
 
 		// Printing rows
-		for ( final List<String> row : rows ) {
+		for ( final List<?> row : rows ) {
 			if ( row.size() != numColumns ) {
 				throw new IllegalArgumentException(
 					"Column mismatch: Expected " + numColumns +
@@ -345,7 +348,11 @@ public final class InputUtility {
 	/**
 	 * Used to format rows of 'printTable'	
 	 */
-	private static String formatRow( final List<String> row, final List<Integer> colWidths, final String div ) {
+	private static String formatRow( 
+		final List<?> row, 
+		final List<Integer> colWidths, 
+		final String div 
+	) {
 
 		// Catching illegal arguments
 		if ( row.size() != colWidths.size() ) {
@@ -358,14 +365,18 @@ public final class InputUtility {
 		
 		// Adding one cell at a time
 		for ( int i = 0; i < row.size(); i++ ) {
-			final String col = row.get(i);
+			
+			final String col = (row.get(i) == null) 
+				? "NULL"
+				: row.get(i).toString();
+			
 			int width = colWidths.get(i);
 
 			// Adding divider
 			sb.append(div);
 			
 			sb.append(String.format("%" + width + "." + width + "s", col));
-
+			
 			// Final right divider
 			if (i == row.size() - 1) {
 				sb.append(div);

@@ -10,6 +10,7 @@ import com.banking.exception.SelfTransferException;
 import com.banking.model.Account;
 import com.banking.model.Customer;
 import com.banking.model.Transaction;
+import com.banking.model.TransactionSummary;
 
 /**
  * Defines backend banking operations
@@ -208,5 +209,46 @@ public interface BankingOperations {
 	 * @throws BackendException 	For all exceptions
 	 */
 	List<Transaction> getTransactionHistory( final Account acc ) throws NullPointerException, BackendException;
+	
+
+	/**
+	 * Returns the Transaction matching the given ID.
+	 * 
+	 * @param transId 						Target transaction ID
+	 * @throws IllegalArgumentException		If given ID is <= 0
+	 * @throws BackendException				For all other exceptions
+	 */
+	Optional<Transaction> getTransaction( final int transId ) throws IllegalArgumentException, BackendException;
+	
+
+	/**
+	 * Returns all Transactions matching the given reference String.
+	 * This will return between 0 and 2 transactions (inclusive).
+	 * 
+	 * @param ref						Target reference string
+	 * @throws NullPointerException		If given String is null
+	 * @throws BackendException			For all other exceptions
+	 */
+	List<Transaction> getTransactions( final String ref ) throws NullPointerException, BackendException;
+
+
+	/**
+	 * Returns a {@link TransactionSummary} matching the given {@link Transaction} ID.
+	 * 
+	 * @param transId						Target Transaction ID
+	 * @throws IllegalArgumentException		If given ID is <= 0
+	 * @throws BackendException				For all other Exceptions
+	 */
+	Optional<TransactionSummary> getTransactionSummary( final int transId ) throws IllegalArgumentException, BackendException;
+	
+	
+	/**
+	 * Returns a {@link TransactionSummary} matching the given {@link Transaction} reference.
+	 * 
+	 * @param ref						Target reference String
+	 * @throws NullPointerException		If given reference is null
+	 * @throws BackendException			For all other Exceptions
+	 */
+	Optional<TransactionSummary> getTransactionSummary( final String ref ) throws NullPointerException, BackendException;
 	
 }
