@@ -119,7 +119,7 @@ public final class InputUtility {
 	 * Alias for {@link #getConditionalInput(Scanner, Predicate, Class, boolean, String)}
 	 * to get an integer greater than 0 from user.
 	 */
-	public static Integer getNonNegativeInt(final Scanner sc, boolean newLine) {
+	public static Integer getPositiveInt(final Scanner sc, boolean newLine) {
 		return getConditionalInput(
 			sc, 
 			x -> (x != null && x > 0),
@@ -134,7 +134,7 @@ public final class InputUtility {
 	 * Alias for {@link #getConditionalInput(Scanner, Predicate, Class, boolean, String)}
 	 * to get a long greater than 0 from user.
 	 */
-	public static Long getNonNegativeLong(final Scanner sc, boolean newLine) {
+	public static Long getPositiveLong(final Scanner sc, boolean newLine) {
 		return getConditionalInput(
 			sc, 
 			x -> (x != null && x > 0L),

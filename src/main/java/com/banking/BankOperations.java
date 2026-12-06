@@ -35,10 +35,7 @@ public final class BankOperations implements BankingOperations {
 	
 
 	private BankOperations() throws BackendException {
-
-		// Initializes database tables
 		this.init();
-
 	};
 	
 
@@ -757,7 +754,7 @@ public final class BankOperations implements BankingOperations {
 		try (
 			Connection conn = DbConnection.get();
 			PreparedStatement stmt = conn.prepareStatement(
-				"SELECT * FROM " + Transaction.TABLE + " WHERE ref = ?"
+				"SELECT * FROM " + Transaction.TABLE + " WHERE reference = ?"
 			);
 		) {
 			

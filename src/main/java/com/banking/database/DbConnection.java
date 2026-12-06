@@ -18,6 +18,9 @@ public final class DbConnection {
 	private static Properties dbProperties = null;
 	
 
+	private DbConnection() {}
+	
+	
 	/**
 	 * @return                        The database connection
 	 * @throws IOException

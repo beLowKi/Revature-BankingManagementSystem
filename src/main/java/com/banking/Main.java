@@ -315,7 +315,7 @@ public class Main {
 			case ACCOUNT_NUMBER:
 				
 				System.out.print("\tEnter account number: ");
-				return backend.getAccount(InputUtility.getNonNegativeLong(sc, false));
+				return backend.getAccount(InputUtility.getPositiveLong(sc, false));
 			
 			// Method selection failed
 			default:
@@ -358,7 +358,7 @@ public class Main {
 			case ACCOUNT_NUMBER:
 
 				System.out.print("\tEnter account number: ");
-				final Long n = InputUtility.getNonNegativeLong(sc, false);
+				final Long n = InputUtility.getPositiveLong(sc, false);
 				
 				return Optional.of(n);
 			
@@ -623,7 +623,7 @@ public class Main {
 			case 1:
 				
 				System.out.print("\tEnter Transaction ID: ");
-				final int id = InputUtility.getNonNegativeInt(sc, false);
+				final int id = InputUtility.getPositiveInt(sc, false);
 				summary = backend.getTransactionSummary(id).orElse(null);
 				
 				break;
@@ -723,7 +723,6 @@ public class Main {
 				"Exit"
 			));
 
-			// sc.nextLine();
 			System.out.println();
 
 			// Performing action
@@ -787,7 +786,7 @@ public class Main {
 				);
 
 				// DEBUG
-				e.printStackTrace();
+				//e.printStackTrace();
 			}
 			
 			// Prompts to continue so any output
