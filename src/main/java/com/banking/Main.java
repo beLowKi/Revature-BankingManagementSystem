@@ -152,7 +152,7 @@ public class Main {
 
 		// Making sure this Customer exists
 		try {
-			if ( backend.getCustomer( customerId ) == null ) {
+			if ( backend.getCustomer( customerId ).isEmpty() ) {
 				System.out.println(
 					InputUtility.ANSI_RED + "\nCustomer with ID " + customerId + " not found" + InputUtility.ANSI_RESET
 				);
@@ -197,7 +197,7 @@ public class Main {
 			long number = backend.createAccount( acc );
 			System.out.println( InputUtility.ANSI_GREEN + "Successfully created new " + type.getValue() + " Account#" + number );
 
-		} catch ( BackendException e ) {
+		} catch ( Exception e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() );
 		}
 
@@ -582,6 +582,14 @@ public class Main {
 			return;
 		}
 
+		// Special display for when the account has 0 transactions
+		if (transactions.size() <= 0) {
+			System.out.println( 
+				InputUtility.ANSI_YELLOW + "\nNo Transactions found" + InputUtility.ANSI_RESET 
+			);
+			return;
+		}
+		
 		// Displaying history
 		final List<String> headers = Arrays.asList("AMOUNT", "TYPE", "DATE", "REFERENCE");
 		

@@ -1,4 +1,4 @@
-package com.banking;
+package com.banking.utility;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -12,8 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
-
-import com.banking.utility.InputUtility;
 
 /**
  * AI-generated test suite for {@link InputUtility}

@@ -95,6 +95,14 @@ import com.banking.model.TransactionSummary;
  * Add brief comments to test methods explaining the case(s) they're
  * verifying. Also put 2 newlines between each method.
  * 
+ * ---
+ * 
+ * BankOperations.java has been updated such that it generates Account numbers 
+ * internally rather than allowing the database to auto increment on its own. 
+ * This change, and some others, has caused some test  to no longer work. 
+ * Identify which the failing tests and fix them to work within the new implementation. 
+ * Explain each change you made including a brief summary on why the test fails now.
+ * 
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class BankOperationsTest {
@@ -252,9 +260,19 @@ class BankOperationsTest {
 	@Test
 	void createAccountReturnsGeneratedNumber() throws Exception {
 		Customer customer = createCustomer();
-		long accountNumber = backend.createAccount(new Account(customer.getId(), AccountType.SAVINGS, 125.50));
+		long accountNumber = backend.createAccount(new Account(customer.getId(), AccountType.SAVINGS, 0));
 
 		assertTrue(accountNumber > 0);
+	}
+
+
+	// Checks account creation rejects an account with an initial balance.
+	@Test
+	void createAccountRejectsNonZeroInitialBalance() throws Exception {
+		Customer customer = createCustomer();
+
+		assertThrows(InvalidAccountException.class,
+				() -> backend.createAccount(new Account(customer.getId(), AccountType.SAVINGS, 1)));
 	}
 
 
@@ -429,6 +447,13 @@ class BankOperationsTest {
 	}
 
 
+	// Checks transfer rejects an invalid destination account number.
+	@Test
+	void transferRejectsInvalidDestinationAccountNumber() {
+		assertThrows(IllegalArgumentException.class, () -> backend.transfer(2, 0, 1));
+	}
+	
+	
 	// Checks transaction history rejects an invalid account number.
 	@Test
 	void getTransactionHistoryRejectsInvalidAccountNumber() {
@@ -771,8 +796,23 @@ class BankOperationsTest {
 
 	// Insert an account for the customer and return its persisted representation.
 	private Account createAccount(Customer customer, double balance) throws Exception {
-		long number = backend.createAccount(new Account(customer.getId(), AccountType.CURRENT, balance));
-		return backend.getAccount(number).orElseThrow();
+		Account account = new Account(customer.getId(), AccountType.CURRENT, 0);
+		long number = backend.createAccount(account);
+
+		// New accounts must start at zero; seed fixtures directly so setup doesn't add transactions.
+		if (balance != 0.0) {
+			try (Connection connection = openConnection();
+					PreparedStatement statement = connection.prepareStatement(
+							"UPDATE accounts SET balance = ? WHERE number = ?")) {
+				statement.setDouble(1, balance);
+				statement.setLong(2, number);
+				if (statement.executeUpdate() != 1) {
+					throw new SQLException("Could not seed the account balance");
+				}
+			}
+		}
+
+		return new Account(number, customer.getId(), AccountType.CURRENT, balance, account.getDate());
 	}
 
 
@@ -840,7 +880,7 @@ class BankOperationsTest {
 					if ("prepareStatement".equals(method.getName())
 							&& args != null
 							&& args[0] instanceof String
-							&& ((String) args[0]).startsWith("CREATE VIEW IF NOT EXISTS")) {
+							&& ((String) args[0]).startsWith("CREATE OR REPLACE VIEW")) {
 						String sql = (String) args[0];
 						return Proxy.newProxyInstance(
 								PreparedStatement.class.getClassLoader(),

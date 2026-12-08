@@ -39,11 +39,12 @@ public interface BankingOperations {
 	/**
 	 * Creates a new Customer Account and returns its generated Account number.
 	 * 
-	 * @param  a                    Incoming Account info
-	 * @throws NullPointerException If argument is null
-	 * @throws BackendException     For all other Exceptions
+	 * @param  a                    	Incoming Account info
+	 * @throws NullPointerException 	If argument is null
+	 * @throws InvalidAccountException	If given account has errors like a non-zero balance
+	 * @throws BackendException     	For all other Exceptions
 	 */
-	long createAccount( final Account a ) throws NullPointerException, BackendException;
+	long createAccount( final Account a ) throws NullPointerException, InvalidAccountException, BackendException;
 
 
 	/**

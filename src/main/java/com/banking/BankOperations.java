@@ -24,6 +24,7 @@ import com.banking.model.Customer;
 import com.banking.model.Transaction;
 import com.banking.model.TransactionSummary;
 import com.banking.operations.BankingOperations;
+import com.banking.utility.AccountNumberGenerator;
 import com.mysql.cj.jdbc.exceptions.MysqlDataTruncation;
 
 /**
@@ -33,7 +34,7 @@ public final class BankOperations implements BankingOperations {
 
 	private static BankOperations instance = null;
 	
-
+	
 	private BankOperations() throws BackendException {
 		this.init();
 	};
@@ -67,7 +68,7 @@ public final class BankOperations implements BankingOperations {
 					"\tid 		INTEGER PRIMARY KEY AUTO_INCREMENT, \n" +
 					"\tname 	VARCHAR(100) NOT NULL, \n" +
 					"\temail 	VARCHAR(100) UNIQUE NOT NULL, \n" +
-					"\tphone 	VARCHAR(15) UNIQUE NOT NULL \n" +
+					"\tphone 	VARCHAR(15) NOT NULL \n" +
 				");"
 			);
 
@@ -109,7 +110,7 @@ public final class BankOperations implements BankingOperations {
 
 			// Creates a view of transaction summaries where each row describes a transaction
 			PreparedStatement createTransSummaries = conn.prepareStatement(
-				"CREATE VIEW IF NOT EXISTS " + TransactionSummary.VIEW + " AS " +
+				"CREATE OR REPLACE VIEW " + TransactionSummary.VIEW + " AS " +
 				"SELECT " +
 				"    t1.id AS from_transaction_id, " +
 				"    t1.account_number AS from_account_number, " +
@@ -119,8 +120,8 @@ public final class BankOperations implements BankingOperations {
 				"    t1.type AS type, " +
 				"    t1.reference AS reference, " +
 				"    t1.date AS date " +
-				"FROM transactions t1 " +
-				"JOIN transactions t2 " +
+				"FROM " + Transaction.TABLE + " t1 " +
+				"JOIN " + Transaction.TABLE + " t2 " +
 				"    ON t1.reference = t2.reference " +
 				"   AND t1.id < t2.id " +
 				"WHERE t1.type = 'TRANSFER' " +
@@ -135,14 +136,14 @@ public final class BankOperations implements BankingOperations {
 				"    t.type AS type, " +
 				"    t.reference AS reference, " +
 				"    t.date AS date " +
-				"FROM transactions t " +
+				"FROM " + Transaction.TABLE + " t " +
 				"WHERE t.type <> 'TRANSFER'"
 			);
 
 			// Creates index for 'transactions' (account_number) to
 			// optimize transaction history queries
 			PreparedStatement createTransactionAccountNumIndex = conn.prepareStatement(
-				"CREATE INDEX IF NOT EXISTS idx_account_number " +
+				"CREATE INDEX idx_account_number " +
 				"ON " + Transaction.TABLE + " (account_number);"
 			);
 
@@ -158,8 +159,23 @@ public final class BankOperations implements BankingOperations {
 
 			createTransactions.executeUpdate();
 			createTransSummaries.execute();
-			
-			createTransactionAccountNumIndex.execute();
+
+			// MySQL doesn't have an equivalent to CREATE INDEX IF NOT EXISTS,
+			// so this will throw an Exception if the index already exists.
+			// NOTE you could query INFORMATION_SCHEMA.STATISTICS to know 
+			// for sure according to https://dba.stackexchange.com/a/24541,
+			// but I've chosen not to for simplicity.
+			try {
+				createTransactionAccountNumIndex.execute();
+				
+			} catch (SQLException e) {
+				// MySQL Error code 1061 will be returned on clashing with pre-existing index
+				// Anything else is rethrown as unexpected error.
+				// https://dev.mysql.com/doc/mysql-errors/8.0/en/server-error-reference.html
+				if ( e.getErrorCode() != 1061 ) {
+					throw e;
+				}
+			}
 
 			conn.commit();
 
@@ -254,28 +270,39 @@ public final class BankOperations implements BankingOperations {
 
 
 	@Override
-	public long createAccount( Account a ) throws BackendException {
+	public long createAccount( Account a ) throws InvalidAccountException, BackendException {
 
 		// Checking for null input
 		if ( a == null ) {
 			throw new NullPointerException( "Account cannot be null" );
 		}
 
+		// Catches negative balance; Account's must init with a balance of 0
+		if ( Math.abs(a.getBalance()) > 0.0  ) {
+			throw new InvalidAccountException("New accounts must have a balance of 0.");
+		}
+
+		
+		
 		// Executing query
 		try ( 
 			Connection conn = DbConnection.get(); 
 			PreparedStatement stmt = conn.prepareStatement( 
-				"INSERT INTO " + Account.TABLE + " (customer_id, account_type, balance, date) VALUES (?, ?, ?, ?)", 
+				"INSERT INTO " + Account.TABLE + " VALUES (?, ?, ?, ?, ?)"
 
 				// This option allows the returning of the DB-generated Account.id
-				PreparedStatement.RETURN_GENERATED_KEYS 
+				// PreparedStatement.RETURN_GENERATED_KEYS 
 			); 
 		) {
 
-			stmt.setInt(1, a.getCustomerId());
-			stmt.setString(2, a.getAccountType().getValue());
-			stmt.setDouble(3, a.getBalance());
-			stmt.setDate(4, a.getDate());
+			// Generating account number
+			final long accNumber = genAccountNumber(conn);
+			
+			stmt.setLong(1, accNumber);
+			stmt.setInt(2, a.getCustomerId());
+			stmt.setString(3, a.getAccountType().getValue());
+			stmt.setDouble(4, a.getBalance());
+			stmt.setDate(5, a.getDate());
 			
 			// Return should be 1 for the number of rows inserted
 			if ( stmt.executeUpdate() != 1 ) {
@@ -283,10 +310,13 @@ public final class BankOperations implements BankingOperations {
 			}
 			
 			// Getting account number generated by database
-			try (ResultSet keys = stmt.getGeneratedKeys()) {
-				keys.next();
-				return keys.getLong(1);
-			}
+			// try (ResultSet keys = stmt.getGeneratedKeys()) {
+			// 	keys.next();
+			// 	return keys.getLong(1);
+			// }
+
+			// Returns generated account number
+			return accNumber;
 
 		} catch ( BackendException e ) {
 			throw e;
@@ -538,8 +568,8 @@ public final class BankOperations implements BankingOperations {
 		if ( fromAccountNumber <= 0 ) {
 			throw new IllegalArgumentException( "Sender Account number must be greater than 0" );
 		}
-		if ( fromAccountNumber <= 0 ) {
-			throw new IllegalArgumentException( "Sender Account number must be greater than 0" );
+		if ( toAccountNumber <= 0 ) {
+			throw new IllegalArgumentException( "Receiver Account number must be greater than 0" );
 		}
 		if ( amount <= 0.00 ) {
 			throw new IllegalArgumentException( "Transfer amount must be greater than 0" );
@@ -563,25 +593,7 @@ public final class BankOperations implements BankingOperations {
 		final Timestamp date = Timestamp.from( Instant.now() );
 		final UUID ref = genTransactionRef();
 
-		// SQL Queries
-		// final String deductFromStr =
-		// 	"UPDATE " + Account.TABLE +
-		// 		" SET balance = balance - " + amount +
-		// 		" WHERE number = " + fromAccountNumber + " ;";
-
-		// final String addToStr =
-		// 	"UPDATE " + Account.TABLE +
-		// 		" SET balance = balance + " + amount +
-		// 		" WHERE number = " + toAccountNumber + " ;";
-
-		// final String recordStr =
-		// 	"INSERT INTO " + Transaction.TABLE + " (account_number, type, amount, reference, date) VALUES " +
-		// 		" (" + fromAccountNumber + ", \"" + TransactionType.TRANSFER.getValue() + "\", " + -amount + ", \""
-		// 		+ ref + "\", \"" + date + "\"), " +
-		// 		" (" + toAccountNumber + ", \"" + TransactionType.TRANSFER.getValue() + "\", " + amount + ", \"" + ref
-		// 		+ "\", \""
-		// 		+ date + "\") ";
-
+		// Executing queries
 		try (
 			Connection conn = DbConnection.get();
 			PreparedStatement deduct = conn.prepareStatement(
@@ -598,40 +610,64 @@ public final class BankOperations implements BankingOperations {
 
 			conn.setAutoCommit( false );
 
-			// Deducting balance from sender
-			deduct.setDouble(1, amount);
-			deduct.setLong(2, fromAccountNumber);
-			
-			if ( deduct.executeUpdate() != 1 ) {
-				conn.rollback();
-				throw new BackendException( "Failed to deduct balance from sender account" );
-			}
+			// A nested try-catch is used to explicitly rollback
+			// the transaction on any Exception since, according to the docs,
+			// whether this happens on "close" is implementation-defined.
+			// src: https://docs.oracle.com/javase/8/docs/api/java/sql/Connection.html#close
+			try {
+				
+				// Deducting balance from sender
+				deduct.setDouble(1, amount);
+				deduct.setLong(2, fromAccountNumber);
+				
+				if ( deduct.executeUpdate() != 1 ) {
+					conn.rollback();
+					throw new BackendException( 
+						"Failed to deduct balance from sender account" 
+					);
+				}
 
-			// Adding to receiver balance
-			addTo.setDouble(1, amount);
-			addTo.setLong(2, toAccountNumber);
-			
-			if ( addTo.executeUpdate() != 1 ) {
-				conn.rollback();
-				throw new BackendException( "Failed to increase balance of receiver account" );
-			}
+				// Adding to receiver balance
+				addTo.setDouble(1, amount);
+				addTo.setLong(2, toAccountNumber);
+				
+				if ( addTo.executeUpdate() != 1 ) {
+					conn.rollback();
+					throw new BackendException( 
+						"Failed to increase balance of receiver account" 
+					);
+				}
 
-			// Recording transaction
-			record.setLong(1, fromAccountNumber);
-			record.setString(2, TransactionType.TRANSFER.getValue());
-			record.setDouble(3, -amount);
-			record.setString(4, ref.toString());
-			record.setTimestamp(5, date);
+				// Recording transaction
+				record.setLong(1, fromAccountNumber);
+				record.setString(2, TransactionType.TRANSFER.getValue());
+				record.setDouble(3, -amount);
+				record.setString(4, ref.toString());
+				record.setTimestamp(5, date);
 
-			record.setLong(6, toAccountNumber);
-			record.setString(7, TransactionType.TRANSFER.getValue());
-			record.setDouble(8, amount);
-			record.setString(9, ref.toString());
-			record.setTimestamp(10, date);
-			
-			if ( record.executeUpdate() != 2 ) {
+				record.setLong(6, toAccountNumber);
+				record.setString(7, TransactionType.TRANSFER.getValue());
+				record.setDouble(8, amount);
+				record.setString(9, ref.toString());
+				record.setTimestamp(10, date);
+				
+				if ( record.executeUpdate() != 2 ) {
+					conn.rollback();
+					throw new BackendException( 
+						"Failed to update transaction history" 
+					);
+				}
+				
+			} catch (BackendException e) {
 				conn.rollback();
-				throw new BackendException( "Failed to update transaction history" );
+				throw e;
+
+			} catch(Exception e) {
+				conn.rollback();
+				
+				BackendException be = new BackendException( e.getMessage() );
+				be.addSuppressed( e );
+				throw be;
 			}
 
 			conn.commit();
@@ -670,7 +706,9 @@ public final class BankOperations implements BankingOperations {
 		try (
 			Connection conn = DbConnection.get();
 			PreparedStatement stmt = conn.prepareStatement(
-				"SELECT * FROM " + Transaction.TABLE + " WHERE account_number = ?"
+				"SELECT * FROM " + Transaction.TABLE + 
+				" WHERE account_number = ?" +
+				" ORDER BY date ASC;"
 			);
 		) {
 			
@@ -865,7 +903,9 @@ public final class BankOperations implements BankingOperations {
 		try (
 			Connection conn = DbConnection.get();
 			PreparedStatement stmt = conn.prepareStatement(
-				"SELECT id FROM " + Transaction.TABLE + " WHERE reference = ?"
+				"SELECT id FROM " + Transaction.TABLE + " WHERE reference = ?",
+				ResultSet.TYPE_SCROLL_INSENSITIVE,
+				ResultSet.CONCUR_READ_ONLY
 			)
 		) {
 
@@ -879,7 +919,10 @@ public final class BankOperations implements BankingOperations {
 			} while ( rs.last() );
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( "Transaction Ref Generation failed: " + e.getMessage() );
+			BackendException be = new BackendException( 
+				"Transaction Ref Generation failed: " + 
+				e.getMessage() 
+			);
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -888,6 +931,37 @@ public final class BankOperations implements BankingOperations {
 
 	}
 
+
+	/**
+	 * Generates and returns an Account number not found in the database.
+	 */
+	private long genAccountNumber( final Connection conn ) throws BackendException {
+		Long num = null;
+
+		do { 
+			
+			num = AccountNumberGenerator.next();
+			try (PreparedStatement stmt = conn.prepareStatement(
+				"SELECT number FROM " + Account.TABLE + " WHERE number = ? LIMIT 1;"
+			)) {
+
+				stmt.setLong(1, num);
+				ResultSet rs = stmt.executeQuery();
+
+				// Collision; account number already exists
+				if (rs.next()) num = null;
+				
+			} catch (SQLException e) {
+				BackendException be = new BackendException("Error generating Account number: " + e.getMessage());
+				be.addSuppressed(e);
+				throw be;
+			}
+			
+		} while (num == null);
+		
+		return num;
+	}
+	
 
 	// Returns a prepared statement that updates transaction history.
 	// Parameters are account_number, type, amount, reference, and date in that order.

@@ -1,4 +1,4 @@
-package com.banking;
+package com.banking.database;
 
 import java.sql.Connection;
 
@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.Test;
-
-import com.banking.database.DbConnection;
 
 /**
  * Test suite for {@link DbConnection}

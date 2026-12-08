@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -26,6 +27,7 @@ import com.banking.model.Account;
 import com.banking.model.Customer;
 import com.banking.model.Transaction;
 import com.banking.model.TransactionSummary;
+import com.banking.utility.InputUtilityTest;
 
 /**
  * AI-generated test suite for {@link Main}.
@@ -35,6 +37,16 @@ import com.banking.model.TransactionSummary;
  * 
  * Use the same methodology we've discussed, finished the
  * implementation of MainTest.java.
+ * 
+ * ---
+ * 
+ * A bug was discovered that the suite didn't uncover. In "createAccount", 
+ * the check verifying that a Customer existed for the given customer ID
+ * used the expression "Optional<Customer> == null" rather than using
+ * Optional.isEmpty. Scan Main.java for similar bugs, and add test cases
+ * verifying that such scenarios are handled gracefully; i.e., the program
+ * doesn't crash. 
+ * 
  */
 public class MainTest {
 
@@ -76,6 +88,19 @@ public class MainTest {
     }
 
 
+    // Checks that an empty customer lookup stops account creation without ending the menu.
+    @Test
+    void mainHandlesMissingCustomerWhenCreatingAccount() throws Exception {
+        MainRun run = runMain("2\n42\n\n10\n", backend ->
+                when(backend.getCustomer(42)).thenReturn(Optional.empty()));
+
+        assertTrue(run.output.contains("Customer with ID 42 not found"));
+        assertTrue(run.output.contains("Exiting Program"));
+        assertFalse(run.output.contains("Enter account type"));
+        verify(run.backend, Mockito.never()).createAccount(Mockito.any(Account.class));
+    }
+
+
     // Checks that the customer-details option prints the returned customer's information.
     @Test
     void mainDisplaysCustomerDetails() throws Exception {
@@ -86,6 +111,17 @@ public class MainTest {
         assertTrue(run.output.contains("Ada Lovelace"));
         assertTrue(run.output.contains("ada@example.test"));
         assertTrue(run.output.contains("555-0101"));
+    }
+
+
+    // Checks that an empty customer lookup in the details option is handled without crashing.
+    @Test
+    void mainHandlesMissingCustomerDetails() throws Exception {
+        MainRun run = runMain("3\n42\n\n10\n", backend ->
+                when(backend.getCustomer(42)).thenReturn(Optional.empty()));
+
+        assertTrue(run.output.contains("No Customer with ID 42 found"));
+        assertTrue(run.output.contains("Exiting Program"));
     }
 
 
@@ -120,6 +156,28 @@ public class MainTest {
         assertTrue(run.output.contains("12345"));
         assertTrue(run.output.contains("CURRENT"));
         assertTrue(run.output.contains("$75.25"));
+    }
+
+
+    // Checks that an empty account lookup is reported and the menu remains usable.
+    @Test
+    void mainHandlesMissingAccountWhenCheckingBalance() throws Exception {
+        MainRun run = runMain("6\n2\n12345\n\n10\n", backend ->
+                when(backend.getAccount(12345L)).thenReturn(Optional.empty()));
+
+        assertTrue(run.output.contains("No account(s) found"));
+        assertTrue(run.output.contains("Exiting Program"));
+    }
+
+
+    // Checks that customer-based account selection handles an empty customer lookup.
+    @Test
+    void mainHandlesMissingCustomerWhenSelectingCustomerAccount() throws Exception {
+        MainRun run = runMain("6\n1\n42\n\n10\n", backend ->
+                when(backend.getCustomer(42)).thenReturn(Optional.empty()));
+
+        assertTrue(run.output.contains("Customer of ID 42 not found"));
+        assertTrue(run.output.contains("Exiting Program"));
     }
 
 
@@ -160,6 +218,17 @@ public class MainTest {
         assertTrue(run.output.contains("12345"));
         assertTrue(run.output.contains("deposit-reference"));
         assertTrue(run.output.contains("DEPOSIT"));
+    }
+
+
+    // Checks that a missing transaction summary is reported without terminating the menu.
+    @Test
+    void mainHandlesMissingTransactionSummary() throws Exception {
+        MainRun run = runMain("9\n1\n7\n\n10\n", backend ->
+                when(backend.getTransactionSummary(7)).thenReturn(Optional.empty()));
+
+        assertTrue(run.output.contains("No transaction found"));
+        assertTrue(run.output.contains("Exiting Program"));
     }
 
 
