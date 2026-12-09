@@ -55,3 +55,42 @@ I made no code changes. I did not rerun the tests; the existing backend tests us
 All the issues identified by the model truly existed and were of the predicted severity--minus the one about using features of later Java versions because I misunderstood the project as requiring *only* Java 8 features. In response, I fixed the bugs/errors it found and verified that my tests were still passing.
 
 Finally, I added test cases targeting these vulnerabilities--some of which I'm surprised weren't implemented already and illustrate a gap in the AI-generated test suite. For example, BankOperations.transfer takes 2 Account numbers for the sender and receiver. Both arguments must be positive integers, but the previous suite only verified the sending number.
+
+## AI-assisted Implementation of Logging
+
+To show my conceptual understanding of logging as well as my ability to implement it in Java, I added logging to the project after its base functionality was complete. In the planning phase, I used an AI agent to identify, describe, and rank areas in the codebase that could benefit from logging.
+
+### Prompt Used
+
+I need to use logging somewhere in this project to demonstrate my understanding of the concept. Find app features that may benefit from logging--be it DEBUG, INFO, or ERROR level--and list their location, description of how logging would help there, and rank (of how useful logging would be). Do not tell me how to implement it, just focus on where I could.
+
+### AI Response
+
+The project already has SLF4J/Logback dependencies and a Logback configuration in `src/main/resources/logback.xml`, but I found no logging calls in `src/main/java`. These are the most useful places to add logging, ranked by value:
+
+|              Rank | Location                                                                                                                                                              | How logging would help                                                                                                                                                                            | Useful levels                                     |
+| ----------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **5 — Very high** | `src/main/java/com/banking/BankOperations.java` — `transfer()` (lines 561–684)                                                                                        | Transfers update two balances and write two transaction records in one database transaction. Logs could help trace whether a transfer completed or failed and identify rollback-related problems. | INFO for completion; ERROR for unexpected failure |
+| **5 — Very high** | `src/main/java/com/banking/BankOperations.java` — `deposit()` and `withdraw()` (lines 412–557)                                                                        | These operations change balances and record transaction history. Logs could help investigate failures and confirm successful operations.                                                          | INFO for completion; ERROR for backend failures   |
+| **5 — Very high** | `src/main/java/com/banking/BankOperations.java` — `init()` (lines 58–188); `src/main/java/com/banking/database/DbConnection.java` — `get()` (lines 29–46)             | Startup depends on loading database settings, connecting, and preparing the schema. Logs could make startup and database-connection problems easier to diagnose.                                  | INFO for startup progress; ERROR for failures     |
+|      **4 — High** | `src/main/java/com/banking/BankOperations.java` — `createCustomer()` and `createAccount()` (lines 192–330)                                                            | These methods persist new records and can fail because of database or input constraints. Logs could help distinguish successful creation from backend errors.                                     | INFO for completion; ERROR for backend failures   |
+|  **3 — Moderate** | `src/main/java/com/banking/BankOperations.java` — transaction-history and summary queries (lines 698–890)                                                             | Logs could help diagnose query failures and trace cases where a requested transaction or history is not found.                                                                                    | DEBUG for query outcomes; ERROR for failures      |
+|     **2 — Lower** | `src/main/java/com/banking/utility/InputUtility.java` — `getConditionalInput()` (lines 53–99); `src/main/java/com/banking/Main.java` — main menu loop (lines 701–798) | Logs could help identify recurring invalid input or unexpected menu-flow errors, though routine input logging may be noisy.                                                                       | DEBUG for unexpected input or flow issues         |
+
+For a banking application, avoid including passwords or unnecessary customer and account details in logs.
+
+### Follow-Up
+
+The model most recommended logging database communication in the backend. This makes sense because, in a real-world scenario, you might want more records of what's supposedly happening in the database. A log which you could compare against the "transactions" table in the database would make it easier to find discrepancies. Noting where multi-step operations like transfers fail would also be helpful. Thus, I added some logs of various levels to the CRUD methods of BankOperations.
+
+Additionally, I added logs for DB initialization. When the backend is first loaded, it initializes DB tables, indexes, views, etc. The user is alerted to an initialization failure via a custom Exception, but logging when a critical issue like this occurs seemed like a good idea to me. So, I added ERROR logs to the process.
+
+#### Prompts Used
+
+You are implementing logging to the class BankOperations.java. It's a backend service that exposes CRUD operations for a database. Use existing uses of logging like in the "init" and "createCustomer" methods for reference. Add similar logging to all CRUD methods--INFO for successful inserts or deletes, and ERROR for failed operations. Do not create INFO logs for successful read operation. Ensure logs are informative and only used where necessary. If you identify any areas that could benefit from a DEBUG log, remember and present them (location, description, and ranked benefit) all after you've completed previous instructions.
+
+---
+
+Per my prompt, the model recommended DEBUG logs when generated Account numbers or Transaction reference strings collided with an existing row. Thus, I gave this follow-up prompt:
+
+Add DEBUG logs for collisions on both generated account numbers and transaction reference strings.

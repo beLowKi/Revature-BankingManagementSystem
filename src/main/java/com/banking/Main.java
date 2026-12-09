@@ -43,8 +43,8 @@ public class Main {
 
 		// Adding to database
 		try {
-			backend.createCustomer( c );
-			System.out.println( InputUtility.ANSI_GREEN + "\nSuccessfully created new Customer" );
+			final int id = backend.createCustomer( c );
+			System.out.println( InputUtility.ANSI_GREEN + "\nSuccessfully created new Customer#" + id );
 
 		} catch ( BackendException e ) {
 			System.out.println( InputUtility.ANSI_RED + "\n" + e.getMessage() );
@@ -692,7 +692,7 @@ public class Main {
 		InputUtility.printTable(
 			headers, 
 			Arrays.asList(row), 
-			Arrays.asList(15, 15, 15, 15, 15, 15, 25, 40)
+			Arrays.asList(10, 13, 10, 13, 15, 13, 22, 38)
 		);
 
 	}

@@ -103,6 +103,10 @@ import com.banking.model.TransactionSummary;
  * Identify which the failing tests and fix them to work within the new implementation. 
  * Explain each change you made including a brief summary on why the test fails now.
  * 
+ * ---
+ * 
+ * Create a test logback configuration that silences any attempted logs by BankOperations during testing.
+ * 
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class BankOperationsTest {

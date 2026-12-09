@@ -1,0 +1,6 @@
+<configuration>
+	<!-- BankOperations obtains its logger using BankingOperations.class. -->
+	<logger name="com.banking.operations.BankingOperations"
+		level="OFF"
+		additivity="false" />
+</configuration>

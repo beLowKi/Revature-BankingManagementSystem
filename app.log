@@ -1,0 +1,8 @@
+2026-12-09 15:07:23,438 INFO [main] c.b.o.BankingOperations [BankOperations.java:247] - Created Customer#4
+2026-12-09 15:31:28,563 INFO [main] c.b.o.BankingOperations [BankOperations.java:245] - Created Customer#7
+2026-12-09 15:31:49,400 ERROR [main] c.b.o.BankingOperations [BankOperations.java:262] - Error creating Customer: Duplicate entry '123@gmail.com' for key 'email'
+2026-12-09 15:32:15,141 INFO [main] c.b.o.BankingOperations [BankOperations.java:349] - Created new Account#9378204592
+2026-12-09 15:32:27,708 INFO [main] c.b.o.BankingOperations [BankOperations.java:349] - Created new Account#2487122520
+2026-12-09 15:32:50,177 INFO [main] c.b.o.BankingOperations [BankOperations.java:503] - Deposit recorded for Account#1328092378: amount=1000.0
+2026-12-09 15:33:01,787 INFO [main] c.b.o.BankingOperations [BankOperations.java:583] - Withdrawal recorded for Account#1328092378: amount=500.0
+2026-12-09 15:33:41,278 INFO [main] c.b.o.BankingOperations [BankOperations.java:723] - Transfer recorded from Account#1328092378 to Account#2487122520: amount=500.0

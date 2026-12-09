@@ -23,7 +23,7 @@ public interface BankingOperations {
 	 * @param  c                    Incoming Customer data
 	 * @throws NullPointerException If provided Customer is null
 	 */
-	void createCustomer( final Customer c ) throws NullPointerException, BackendException;
+	int createCustomer( final Customer c ) throws NullPointerException, BackendException;
 
 
 	/**

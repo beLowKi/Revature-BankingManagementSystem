@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.banking.database.DbConnection;
 import com.banking.enums.AccountType;
 import com.banking.enums.TransactionType;
@@ -32,6 +35,10 @@ import com.mysql.cj.jdbc.exceptions.MysqlDataTruncation;
  */
 public final class BankOperations implements BankingOperations {
 
+	// Dedicated logger for this class
+	private static final Logger LOG = LoggerFactory.getLogger(BankingOperations.class);;
+	
+	// Singleton instance
 	private static BankOperations instance = null;
 	
 	
@@ -152,14 +159,14 @@ public final class BankOperations implements BankingOperations {
 			
 			conn.setAutoCommit(false);
 			
-			createCustomers.executeUpdate();
+			createCustomers.execute();
 			
-			createAccounts.executeUpdate();
+			createAccounts.execute();
 			createAccountsCustomerIdIndex.execute();
 
-			createTransactions.executeUpdate();
+			createTransactions.execute();
 			createTransSummaries.execute();
-
+			
 			// MySQL doesn't have an equivalent to CREATE INDEX IF NOT EXISTS,
 			// so this will throw an Exception if the index already exists.
 			// NOTE you could query INFORMATION_SCHEMA.STATISTICS to know 
@@ -173,6 +180,7 @@ public final class BankOperations implements BankingOperations {
 				// Anything else is rethrown as unexpected error.
 				// https://dev.mysql.com/doc/mysql-errors/8.0/en/server-error-reference.html
 				if ( e.getErrorCode() != 1061 ) {
+					LOG.error("Unexpected error prevented creation of TransactionSummary view: ERR_CODE-" + e.getErrorCode());
 					throw e;
 				}
 			}
@@ -180,7 +188,10 @@ public final class BankOperations implements BankingOperations {
 			conn.commit();
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( "Initialization Error: " + e.getMessage() );
+			final String msg = "Initialization Error: " + e.getMessage();
+			LOG.error(msg);
+			
+			BackendException be = new BackendException( msg );
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -189,7 +200,7 @@ public final class BankOperations implements BankingOperations {
 
 
 	@Override
-	public void createCustomer( Customer c ) throws NullPointerException, BackendException {
+	public int createCustomer( Customer c ) throws NullPointerException, BackendException {
 
 		// Checking if Customer is null
 		if ( c == null ) {
@@ -200,10 +211,13 @@ public final class BankOperations implements BankingOperations {
 		try ( 
 			Connection conn = DbConnection.get(); 
 			PreparedStatement stmt = conn.prepareStatement( 
-				"INSERT INTO " + Customer.TABLE + " (name, email, phone) VALUES (?, ?, ?)" 
+				"INSERT INTO " + Customer.TABLE + " (name, email, phone) VALUES (?, ?, ?)",
+				PreparedStatement.RETURN_GENERATED_KEYS
 			);
 		) {
 
+			conn.setAutoCommit(false);
+			
 			stmt.setString(1, c.getName());
 			stmt.setString(2, c.getEmail());
 			stmt.setString(3, c.getPhone());
@@ -212,21 +226,42 @@ public final class BankOperations implements BankingOperations {
 			// sent to the database but, for some reason, failed to
 			// add a row to the customers table
 			if ( stmt.executeUpdate() != 1 ) {
-				throw new BackendException( "Failed to insert data" );
+				conn.rollback();
+				final String msg = "Failed to add Customer; no database error received";
+				throw new BackendException( msg );
 			}
 
+			// Getting generated Customer ID for log
+			ResultSet keys = stmt.getGeneratedKeys();
+			if (!keys.next()) {
+				conn.rollback();
+				final String msg = "Failed to add Customer; could not retrieve generated ID";
+				throw new BackendException(msg);
+			}
+			
+			conn.commit();
+
+			final int id = keys.getInt(1);
+			LOG.info("Created Customer#" + id);
+			return id;
+
 		} catch ( BackendException e ) {
+			LOG.error("Error creating Customer: " + e.getMessage(), e);
 			throw e;
 
 		// This exception is thrown when VARCHARs, like all of Customer's String
 		// fields, exceed their character limit.
 		} catch ( MysqlDataTruncation e ) {
 			BackendException be = new BackendException( "Invalid string input; " + e.getMessage() );
+			LOG.error("Error creating Customer: " + be.getMessage(), e);
 			be.addSuppressed( e );
 			throw be;
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( "Error creating Customer: " + e.getMessage() );
+			final String msg = "Error creating Customer: " + e.getMessage();
+			LOG.error(msg);
+			
+			BackendException be = new BackendException( msg );
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -261,7 +296,9 @@ public final class BankOperations implements BankingOperations {
 			return Optional.of(mapCustomerRow(result));
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( "Error getting Customer: " + e.getMessage() );
+			final String msg = "Error getting Customer#" + customerId + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException(msg);
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -282,8 +319,6 @@ public final class BankOperations implements BankingOperations {
 			throw new InvalidAccountException("New accounts must have a balance of 0.");
 		}
 
-		
-		
 		// Executing query
 		try ( 
 			Connection conn = DbConnection.get(); 
@@ -306,23 +341,25 @@ public final class BankOperations implements BankingOperations {
 			
 			// Return should be 1 for the number of rows inserted
 			if ( stmt.executeUpdate() != 1 ) {
-				throw new BackendException( "Failed to store data" );
+				final String msg = "Failed to create Account; no database error";
+				throw new BackendException(msg);
 			}
 			
-			// Getting account number generated by database
-			// try (ResultSet keys = stmt.getGeneratedKeys()) {
-			// 	keys.next();
-			// 	return keys.getLong(1);
-			// }
-
+			// Logging new row
+			LOG.info("Created new Account#" + accNumber);
+			
 			// Returns generated account number
 			return accNumber;
 
 		} catch ( BackendException e ) {
+			LOG.error("Error creating Account: " + e.getMessage(), e);
 			throw e;
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( "Error creating Account: " + e.getMessage() );
+			final String msg = "Error creating Account: " + e.getMessage();
+			LOG.error(msg);
+			
+			BackendException be = new BackendException( msg );
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -357,7 +394,9 @@ public final class BankOperations implements BankingOperations {
 			return Optional.of(mapAccountRow(result));
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( "Error getting Account: " + e.getMessage() );
+			final String msg = "Error getting Account#" + accountNumber + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException(msg);
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -394,7 +433,9 @@ public final class BankOperations implements BankingOperations {
 			return accounts;
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( e.getMessage() );
+			final String msg = "Error getting Accounts for Customer#" + customerId + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException( msg );
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -459,12 +500,16 @@ public final class BankOperations implements BankingOperations {
 			}
 			
 			conn.commit();
+			LOG.info("Deposit recorded for Account#" + accountNumber + ": amount=" + amount);
 
 		} catch ( BackendException e ) {
+			LOG.error("Error making deposit for Account#" + accountNumber + ": " + e.getMessage(), e);
 			throw e;
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( "Error making deposit: " + e.getMessage() );
+			final String msg = "Error making deposit for Account#" + accountNumber + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException( msg );
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -535,12 +580,16 @@ public final class BankOperations implements BankingOperations {
 			}
 			
 			conn.commit();
+			LOG.info("Withdrawal recorded for Account#" + accountNumber + ": amount=" + amount);
 
 		} catch ( BackendException e ) {
+			LOG.error("Error making withdrawal for Account#" + accountNumber + ": " + e.getMessage(), e);
 			throw e;
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( "Error making deposit: " + e.getMessage() );
+			final String msg = "Error making withdrawal for Account#" + accountNumber + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException( msg );
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -671,12 +720,19 @@ public final class BankOperations implements BankingOperations {
 			}
 
 			conn.commit();
+			LOG.info("Transfer recorded from Account#" + fromAccountNumber + " to Account#" + toAccountNumber
+				+ ": amount=" + amount);
 
 		} catch ( BackendException e ) {
+			LOG.error("Error transferring from Account#" + fromAccountNumber + " to Account#" + toAccountNumber
+				+ ": " + e.getMessage(), e);
 			throw e;
 
 		} catch ( Exception e ) {
-			BackendException be = new BackendException( e.getMessage() );
+			final String msg = "Error transferring from Account#" + fromAccountNumber + " to Account#"
+				+ toAccountNumber + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException( msg );
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -725,7 +781,9 @@ public final class BankOperations implements BankingOperations {
 			return history;
 			
 		} catch (Exception e) {
-			BackendException be = new BackendException( e.getMessage() );
+			final String msg = "Error getting transaction history for Account#" + accNumber + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException( msg );
 			be.addSuppressed( e );
 			throw be;
 		}
@@ -768,7 +826,9 @@ public final class BankOperations implements BankingOperations {
 
 			
 		} catch (Exception e) {
-			BackendException be = new BackendException(e.getMessage());
+			final String msg = "Error getting Transaction#" + transId + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException(msg);
 			be.addSuppressed(e);
 			throw be;
 		}
@@ -805,7 +865,9 @@ public final class BankOperations implements BankingOperations {
 			}
 			
 		} catch (Exception e) {
-			BackendException be = new BackendException(e.getMessage());
+			final String msg = "Error getting Transactions for reference " + ref + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException(msg);
 			be.addSuppressed(e);
 			throw be;
 		}
@@ -844,7 +906,9 @@ public final class BankOperations implements BankingOperations {
 			return Optional.of(mapTransactionSummaryRow(rs));
 			
 		} catch (Exception e) {
-			BackendException be = new BackendException(e.getMessage());
+			final String msg = "Error getting TransactionSummary for Transaction#" + transId + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException(msg);
 			be.addSuppressed(e);
 			throw be;
 		}
@@ -882,7 +946,9 @@ public final class BankOperations implements BankingOperations {
 			return Optional.of(mapTransactionSummaryRow(rs));
 
 		} catch (Exception e) {
-			BackendException be = new BackendException(e.getMessage());
+			final String msg = "Error getting TransactionSummary for reference " + ref + ": " + e.getMessage();
+			LOG.error(msg, e);
+			BackendException be = new BackendException(msg);
 			be.addSuppressed(e);
 			throw be;
 		} 
@@ -899,6 +965,7 @@ public final class BankOperations implements BankingOperations {
 
 		ResultSet rs;
 		UUID ref;
+		boolean collision;
 
 		try (
 			Connection conn = DbConnection.get();
@@ -916,7 +983,11 @@ public final class BankOperations implements BankingOperations {
 				rs = stmt.executeQuery();
 				rs.next();
 
-			} while ( rs.last() );
+				collision = rs.last();
+				if ( collision ) {
+					LOG.debug("Generated transaction reference already exists; retrying");
+				}
+			} while ( collision );
 
 		} catch ( Exception e ) {
 			BackendException be = new BackendException( 
@@ -949,7 +1020,10 @@ public final class BankOperations implements BankingOperations {
 				ResultSet rs = stmt.executeQuery();
 
 				// Collision; account number already exists
-				if (rs.next()) num = null;
+				if (rs.next()) {
+					LOG.debug("Generated Account#{} already exists; retrying", num);
+					num = null;
+				}
 				
 			} catch (SQLException e) {
 				BackendException be = new BackendException("Error generating Account number: " + e.getMessage());
