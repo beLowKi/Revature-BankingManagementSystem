@@ -1,8 +1,11 @@
-2026-12-09 15:07:23,438 INFO [main] c.b.o.BankingOperations [BankOperations.java:247] - Created Customer#4
-2026-12-09 15:31:28,563 INFO [main] c.b.o.BankingOperations [BankOperations.java:245] - Created Customer#7
-2026-12-09 15:31:49,400 ERROR [main] c.b.o.BankingOperations [BankOperations.java:262] - Error creating Customer: Duplicate entry '123@gmail.com' for key 'email'
-2026-12-09 15:32:15,141 INFO [main] c.b.o.BankingOperations [BankOperations.java:349] - Created new Account#9378204592
-2026-12-09 15:32:27,708 INFO [main] c.b.o.BankingOperations [BankOperations.java:349] - Created new Account#2487122520
-2026-12-09 15:32:50,177 INFO [main] c.b.o.BankingOperations [BankOperations.java:503] - Deposit recorded for Account#1328092378: amount=1000.0
-2026-12-09 15:33:01,787 INFO [main] c.b.o.BankingOperations [BankOperations.java:583] - Withdrawal recorded for Account#1328092378: amount=500.0
-2026-12-09 15:33:41,278 INFO [main] c.b.o.BankingOperations [BankOperations.java:723] - Transfer recorded from Account#1328092378 to Account#2487122520: amount=500.0
+2026-12-15 13:02:34,451 INFO [main] c.b.o.BankingOperations [BankOperations.java:246] - Created Customer#2
+2026-12-15 13:03:05,015 INFO [main] c.b.o.BankingOperations [BankOperations.java:350] - Created new Account#2931457988
+2026-12-15 13:04:35,238 INFO [main] c.b.o.BankingOperations [BankOperations.java:504] - Deposit recorded for Account#2931457988: amount=1000.0
+2026-12-15 13:04:55,199 INFO [main] c.b.o.BankingOperations [BankOperations.java:584] - Withdrawal recorded for Account#2931457988: amount=50.0
+2026-12-15 13:05:16,617 INFO [main] c.b.o.BankingOperations [BankOperations.java:350] - Created new Account#3440082893
+2026-12-15 13:05:59,899 INFO [main] c.b.o.BankingOperations [BankOperations.java:724] - Transfer recorded from Account#2931457988 to Account#3440082893: amount=500.0
+2026-12-15 15:45:43,762 ERROR [main] c.b.o.BankingOperations [BankOperations.java:728] - Error transferring from Account#3440082893 to Account#123: Failed to increase balance of receiver account
+com.banking.exception.BackendException: Failed to increase balance of receiver account
+	at com.banking.BankOperations.transfer(BankOperations.java:686)
+	at com.banking.Main.makeTransfer(Main.java:548)
+	at com.banking.Main.main(Main.java:768)

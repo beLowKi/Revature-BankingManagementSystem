@@ -409,6 +409,49 @@ class BankOperationsTest {
 	}
 
 
+	// Checks Account-object operations reject non-positive account numbers.
+	@Test
+	void depositWithAccountObjectRejectsNegativeAccountNumber() {
+		Account account = new Account(-1, 1, AccountType.CURRENT, 0, null);
+
+		assertThrows(IllegalArgumentException.class, () -> backend.deposit(account, 1));
+	}
+
+
+	@Test
+	void withdrawWithAccountObjectRejectsNegativeAccountNumber() {
+		Account account = new Account(-1, 1, AccountType.CURRENT, 0, null);
+
+		assertThrows(IllegalArgumentException.class, () -> backend.withdraw(account, 1));
+	}
+
+
+	@Test
+	void transferWithAccountObjectsRejectsNegativeSourceAccountNumber() {
+		Account from = new Account(-1, 1, AccountType.CURRENT, 0, null);
+		Account to = new Account(2, 1, AccountType.CURRENT, 0, null);
+
+		assertThrows(IllegalArgumentException.class, () -> backend.transfer(from, to, 1));
+	}
+
+
+	@Test
+	void transferWithAccountObjectsRejectsNegativeDestinationAccountNumber() {
+		Account from = new Account(1, 1, AccountType.CURRENT, 0, null);
+		Account to = new Account(-1, 1, AccountType.CURRENT, 0, null);
+
+		assertThrows(IllegalArgumentException.class, () -> backend.transfer(from, to, 1));
+	}
+
+
+	@Test
+	void getTransactionHistoryWithAccountObjectRejectsNegativeAccountNumber() {
+		Account account = new Account(-1, 1, AccountType.CURRENT, 0, null);
+
+		assertThrows(IllegalArgumentException.class, () -> backend.getTransactionHistory(account));
+	}
+
+
 	// Checks deposit rejects a non-positive amount.
 	@Test
 	void depositRejectsNonPositiveAmount() {
@@ -472,6 +515,36 @@ class BankOperationsTest {
 	}
 
 
+	// Checks Account-object operations reject non-positive amounts.
+	@Test
+	void depositWithAccountObjectRejectsNonPositiveAmount() throws Exception {
+		Account account = createAccount(createCustomer(), 10);
+
+		assertThrows(IllegalArgumentException.class, () -> backend.deposit(account, 0));
+		assertThrows(IllegalArgumentException.class, () -> backend.deposit(account, -1));
+	}
+
+
+	@Test
+	void withdrawWithAccountObjectRejectsNonPositiveAmount() throws Exception {
+		Account account = createAccount(createCustomer(), 10);
+
+		assertThrows(IllegalArgumentException.class, () -> backend.withdraw(account, 0));
+		assertThrows(IllegalArgumentException.class, () -> backend.withdraw(account, -1));
+	}
+
+
+	@Test
+	void transferWithAccountObjectsRejectsNonPositiveAmount() throws Exception {
+		Customer customer = createCustomer();
+		Account from = createAccount(customer, 10);
+		Account to = createAccount(customer, 10);
+
+		assertThrows(IllegalArgumentException.class, () -> backend.transfer(from, to, 0));
+		assertThrows(IllegalArgumentException.class, () -> backend.transfer(from, to, -1));
+	}
+
+
 	// Checks transaction lookup rejects an invalid transaction ID.
 	@Test
 	void getTransactionRejectsInvalidId() {
@@ -514,6 +587,23 @@ class BankOperationsTest {
 	}
 
 
+	// Checks the Account overloads reject account objects that are not persisted.
+	@Test
+	void depositWithAccountObjectRejectsMissingAccount() {
+		Account account = new Account(Long.MAX_VALUE, 1, AccountType.CURRENT, 0, null);
+
+		assertThrows(InvalidAccountException.class, () -> backend.deposit(account, 10));
+	}
+
+
+	@Test
+	void withdrawWithAccountObjectRejectsMissingAccount() {
+		Account account = new Account(Long.MAX_VALUE, 1, AccountType.CURRENT, 0, null);
+
+		assertThrows(InvalidAccountException.class, () -> backend.withdraw(account, 10));
+	}
+
+
 	// Checks withdrawal rejects an amount exceeding the balance.
 	@Test
 	void withdrawRejectsInsufficientBalance() throws Exception {
@@ -521,6 +611,29 @@ class BankOperationsTest {
 
 		assertThrows(InsufficientBalanceException.class,
 				() -> backend.withdraw(account.getNumber(), 20.01));
+	}
+
+
+	// Checks Account-object withdrawals and transfers reject insufficient funds.
+	@Test
+	void withdrawWithAccountObjectRejectsInsufficientBalance() throws Exception {
+		Account account = createAccount(createCustomer(), 20);
+
+		assertThrows(InsufficientBalanceException.class, () -> backend.withdraw(account, 20.01));
+	}
+
+
+	@Test
+	void transferWithAccountObjectsRejectsInsufficientBalance() throws Exception {
+		Customer customer = createCustomer();
+		Account from = createAccount(customer, 20);
+		Account to = createAccount(customer, 10);
+
+		assertThrows(InsufficientBalanceException.class, () -> backend.transfer(from, to, 20.01));
+		assertEquals(20, backend.getAccount(from.getNumber()).orElseThrow().getBalance(), 0.001);
+		assertEquals(10, backend.getAccount(to.getNumber()).orElseThrow().getBalance(), 0.001);
+		assertTrue(backend.getTransactionHistory(from.getNumber()).isEmpty());
+		assertTrue(backend.getTransactionHistory(to.getNumber()).isEmpty());
 	}
 
 
@@ -534,6 +647,14 @@ class BankOperationsTest {
 	}
 
 
+	@Test
+	void transferWithAccountObjectsRejectsSelfTransfer() throws Exception {
+		Account account = createAccount(createCustomer(), 20);
+
+		assertThrows(SelfTransferException.class, () -> backend.transfer(account, account, 1));
+	}
+
+
 	// Verifies deposit increases the target account balance.
 	@Test
 	void depositIncreasesAccountBalance() throws Exception {
@@ -542,6 +663,21 @@ class BankOperationsTest {
 		backend.deposit(account.getNumber(), 25.75);
 
 		assertEquals(125.75, backend.getAccount(account.getNumber()).orElseThrow().getBalance(), 0.001);
+	}
+
+
+	// Verifies the Account overload updates the balance and records the deposit.
+	@Test
+	void depositWithAccountObjectUpdatesBalanceAndRecordsTransaction() throws Exception {
+		Account account = createAccount(createCustomer(), 100);
+
+		backend.deposit(account, 25.75);
+
+		assertEquals(125.75, backend.getAccount(account.getNumber()).orElseThrow().getBalance(), 0.001);
+		List<Transaction> history = backend.getTransactionHistory(account);
+		assertEquals(1, history.size());
+		assertEquals(TransactionType.DEPOSIT, history.get(0).getType());
+		assertEquals(25.75, history.get(0).getAmount(), 0.001);
 	}
 
 
@@ -579,6 +715,21 @@ class BankOperationsTest {
 		backend.withdraw(account.getNumber(), 30);
 
 		assertEquals(50, backend.getAccount(account.getNumber()).orElseThrow().getBalance(), 0.001);
+	}
+
+
+	// Verifies the Account overload updates the balance and records the withdrawal.
+	@Test
+	void withdrawWithAccountObjectUpdatesBalanceAndRecordsTransaction() throws Exception {
+		Account account = createAccount(createCustomer(), 80);
+
+		backend.withdraw(account, 30);
+
+		assertEquals(50, backend.getAccount(account.getNumber()).orElseThrow().getBalance(), 0.001);
+		List<Transaction> history = backend.getTransactionHistory(account);
+		assertEquals(1, history.size());
+		assertEquals(TransactionType.WITHDRAWAL, history.get(0).getType());
+		assertEquals(-30, history.get(0).getAmount(), 0.001);
 	}
 
 
@@ -631,6 +782,18 @@ class BankOperationsTest {
 	}
 
 
+	// Checks a rejected Account-object withdrawal leaves balance and history unchanged.
+	@Test
+	void failedWithdrawalWithAccountObjectLeavesAccountUnchanged() throws Exception {
+		Account account = createAccount(createCustomer(), 20);
+
+		assertThrows(InsufficientBalanceException.class, () -> backend.withdraw(account, 21));
+
+		assertEquals(20, backend.getAccount(account.getNumber()).orElseThrow().getBalance(), 0.001);
+		assertTrue(backend.getTransactionHistory(account).isEmpty());
+	}
+
+
 	// Verifies transfer decreases the source account balance.
 	@Test
 	void transferDecreasesSourceBalance() throws Exception {
@@ -654,6 +817,29 @@ class BankOperationsTest {
 		backend.transfer(from.getNumber(), to.getNumber(), 40);
 
 		assertEquals(55, backend.getAccount(to.getNumber()).orElseThrow().getBalance(), 0.001);
+	}
+
+
+	// Verifies the Account overload updates both balances and creates paired records.
+	@Test
+	void transferWithAccountObjectsUpdatesBalancesAndRecordsTransactions() throws Exception {
+		Customer customer = createCustomer();
+		Account from = createAccount(customer, 100);
+		Account to = createAccount(customer, 15);
+
+		backend.transfer(from, to, 40);
+
+		assertEquals(60, backend.getAccount(from.getNumber()).orElseThrow().getBalance(), 0.001);
+		assertEquals(55, backend.getAccount(to.getNumber()).orElseThrow().getBalance(), 0.001);
+		List<Transaction> fromHistory = backend.getTransactionHistory(from);
+		List<Transaction> toHistory = backend.getTransactionHistory(to);
+		assertEquals(1, fromHistory.size());
+		assertEquals(1, toHistory.size());
+		assertEquals(TransactionType.TRANSFER, fromHistory.get(0).getType());
+		assertEquals(TransactionType.TRANSFER, toHistory.get(0).getType());
+		assertEquals(-40, fromHistory.get(0).getAmount(), 0.001);
+		assertEquals(40, toHistory.get(0).getAmount(), 0.001);
+		assertEquals(fromHistory.get(0).getReference(), toHistory.get(0).getReference());
 	}
 
 
@@ -741,6 +927,37 @@ class BankOperationsTest {
 	@Test
 	void getTransactionHistoryReturnsEmptyForUnknownAccount() throws BackendException {
 		assertTrue(backend.getTransactionHistory(Long.MAX_VALUE).isEmpty());
+	}
+
+
+	// Verifies Account-object history lookup returns the matching transactions.
+	@Test
+	void getTransactionHistoryWithAccountObjectReturnsMatchingTransactions() throws Exception {
+		Account account = createAccount(createCustomer(), 10);
+		backend.deposit(account, 5);
+
+		List<Transaction> history = backend.getTransactionHistory(account);
+
+		assertEquals(1, history.size());
+		assertEquals(account.getNumber(), history.get(0).getAccountNumber());
+		assertEquals(TransactionType.DEPOSIT, history.get(0).getType());
+		assertEquals(5, history.get(0).getAmount(), 0.001);
+	}
+
+
+	@Test
+	void getTransactionHistoryWithAccountObjectReturnsEmptyForAccountWithoutTransactions() throws Exception {
+		Account account = createAccount(createCustomer(), 10);
+
+		assertTrue(backend.getTransactionHistory(account).isEmpty());
+	}
+
+
+	@Test
+	void getTransactionHistoryWithAccountObjectReturnsEmptyForUnknownAccount() throws BackendException {
+		Account account = new Account(Long.MAX_VALUE, 1, AccountType.CURRENT, 0, null);
+
+		assertTrue(backend.getTransactionHistory(account).isEmpty());
 	}
 
 

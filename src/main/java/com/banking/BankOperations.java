@@ -1,5 +1,6 @@
 package com.banking;
 
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -176,6 +177,7 @@ public final class BankOperations implements BankingOperations {
 				createTransactionAccountNumIndex.execute();
 				
 			} catch (SQLException e) {
+
 				// MySQL Error code 1061 will be returned on clashing with pre-existing index
 				// Anything else is rethrown as unexpected error.
 				// https://dev.mysql.com/doc/mysql-errors/8.0/en/server-error-reference.html
@@ -183,11 +185,12 @@ public final class BankOperations implements BankingOperations {
 					LOG.error("Unexpected error prevented creation of TransactionSummary view: ERR_CODE-" + e.getErrorCode());
 					throw e;
 				}
+			
 			}
 
 			conn.commit();
 
-		} catch ( Exception e ) {
+		} catch ( SQLException | ClassNotFoundException | IOException e ) {
 			final String msg = "Initialization Error: " + e.getMessage();
 			LOG.error(msg);
 			

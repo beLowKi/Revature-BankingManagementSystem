@@ -26,5 +26,5 @@ public class AccountNumberGenerator {
     public static long next() {
         return rng.nextLong(LOWER_BOUND, UPPER_BOUND);
     }
-    
+    // 2931457988 3440082893
 }

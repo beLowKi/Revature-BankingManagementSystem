@@ -1,6 +1,6 @@
 # Banking Management System
 
-TODO description
+This project is a Java CLI created as part of a training program for an AI-enabled Java Full Stack Developer. It utilizes a MySQL database to manage data on customers, their accounts, and the transactions performed on them--all served through a menu-based interface.
 
 ## AI-assisted Code Review Post-Milestone-10
 
@@ -94,3 +94,28 @@ You are implementing logging to the class BankOperations.java. It's a backend se
 Per my prompt, the model recommended DEBUG logs when generated Account numbers or Transaction reference strings collided with an existing row. Thus, I gave this follow-up prompt:
 
 Add DEBUG logs for collisions on both generated account numbers and transaction reference strings.
+
+
+## Additional Prompts
+
+### Model Tests
+
+Prompt used to generate tests for model classes Customer, Account, Transaction, and TransactionSummary:
+
+You're finalizing a test suite for a bank management CLI that utilizes a MySQL database for persistance. Entities are modeled inside of com.banking.model (TransactionSummary pertains to a view rather than a table). Implement test suites for every model that validates the following behavior:
+
+1) There is a constructor that takes all non-final properties as parameters and successfully stores them in the object.
+2) Extra contructors correctly store data as well.
+3) Every getter and setter method works as expected
+
+Additional rules:
+1) Include brief, explanatory comments above every test method.
+2) If you identify any bugs/errors in model classes, test for the desired behavior and list said issues after tests have been created.
+
+Keep in mind that these models are purely structural and don't contain business logic such as Accounts initializing with a balance of 0.0. These tests only need to verify their basic functionality as classes. Do not edit any files outside of src/test/java/com/banking/model.
+
+## Improving Coverage of BankOperationsTest
+
+Prompt used:
+
+Review BankOperationsTest.java. It's a test suite for the BankOperations backend service. It's missing coverage of the methods deposit(Account, double), withdraw(Account, double), transfer(Account, Account, double), and getTransactionHistory(Account). Implement test cases for these calls--ensuring you cover the same edge cases as existing tests for other versions of these methods; e.g., negative account numbers, insufficient balances, etc. Do no edit any files other than BankOperationsTest.java.

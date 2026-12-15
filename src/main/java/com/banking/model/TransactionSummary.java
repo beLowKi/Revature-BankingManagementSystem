@@ -69,7 +69,9 @@ public class TransactionSummary {
     }
 
     public void setToTransactionId(Integer toTransactionId) {
-        this.toTransactionId = Optional.of(toTransactionId);
+        this.toTransactionId = (toTransactionId != null)
+            ? Optional.of(toTransactionId)
+            : Optional.empty();
     }
 
     public Optional<Long> getToAccountNumber() {
@@ -77,7 +79,9 @@ public class TransactionSummary {
     }
 
     public void setToAccountNumber(Long toAccountNumber) {
-        this.toAccountNumber = Optional.of(toAccountNumber);
+        this.toAccountNumber = (toAccountNumber != null)
+            ? Optional.of(toAccountNumber)
+            : Optional.empty();
     }
 
     public double getAmount() {
