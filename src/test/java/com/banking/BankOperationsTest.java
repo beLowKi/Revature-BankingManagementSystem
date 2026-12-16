@@ -310,6 +310,13 @@ class BankOperationsTest {
 	}
 
 
+	// Checks a zero account number returns no account.
+	@Test
+	void getAccountReturnsEmptyForZeroNumber() throws BackendException {
+		assertTrue(backend.getAccount(0).isEmpty());
+	}
+
+
 	// Checks an unknown account number returns no account.
 	@Test
 	void getAccountReturnsEmptyForUnknownNumber() throws BackendException {
@@ -376,6 +383,13 @@ class BankOperationsTest {
 	@Test
 	void getAccountsOfRejectsZeroId() {
 		assertThrows(IllegalArgumentException.class, () -> backend.getAccountsOf(0));
+	}
+
+
+	// Checks account lookup rejects a negative customer ID.
+	@Test
+	void getAccountsOfRejectsNegativeId() {
+		assertThrows(IllegalArgumentException.class, () -> backend.getAccountsOf(-1));
 	}
 
 
@@ -644,6 +658,29 @@ class BankOperationsTest {
 
 		assertThrows(SelfTransferException.class,
 				() -> backend.transfer(account.getNumber(), account.getNumber(), 1));
+	}
+
+
+	// Checks a transfer rejects a nonexistent source account.
+	@Test
+	void transferRejectsMissingSourceAccount() throws Exception {
+		Account to = createAccount(createCustomer(), 10);
+
+		assertThrows(InvalidAccountException.class,
+				() -> backend.transfer(Long.MAX_VALUE, to.getNumber(), 1));
+		assertTrue(backend.getTransactionHistory(to.getNumber()).isEmpty());
+	}
+
+
+	// Checks a transfer rejects a nonexistent destination account without debiting the source.
+	@Test
+	void transferRejectsMissingDestinationAccount() throws Exception {
+		Account from = createAccount(createCustomer(), 20);
+
+		assertThrows(InvalidAccountException.class,
+				() -> backend.transfer(from.getNumber(), Long.MAX_VALUE, 1));
+		assertEquals(20, backend.getAccount(from.getNumber()).orElseThrow().getBalance(), 0.001);
+		assertTrue(backend.getTransactionHistory(from.getNumber()).isEmpty());
 	}
 
 
@@ -977,6 +1014,28 @@ class BankOperationsTest {
 	}
 
 
+	// Verifies an ID lookup maps both sides of a transfer summary.
+	@Test
+	void getTransactionSummaryByIdReturnsTransferSummary() throws Exception {
+		Customer customer = createCustomer();
+		Account from = createAccount(customer, 100);
+		Account to = createAccount(customer, 25);
+		backend.transfer(from.getNumber(), to.getNumber(), 30);
+		Transaction debit = backend.getTransactionHistory(from.getNumber()).get(0);
+		Transaction credit = backend.getTransactionHistory(to.getNumber()).get(0);
+
+		TransactionSummary summary = backend.getTransactionSummary(debit.getId()).orElseThrow();
+
+		assertEquals(debit.getId(), summary.getFromTransactionId());
+		assertEquals(from.getNumber(), summary.getFromAccountNumber());
+		assertEquals(credit.getId(), summary.getToTransactionId().orElseThrow());
+		assertEquals(to.getNumber(), summary.getToAccountNumber().orElseThrow());
+		assertEquals(30, summary.getAmount(), 0.001);
+		assertEquals(TransactionType.TRANSFER, summary.getType());
+		assertEquals(debit.getReference(), summary.getReference());
+	}
+
+
 	// Checks an unknown transaction ID has no summary.
 	@Test
 	void getTransactionSummaryByIdReturnsEmptyForUnknownId() throws BackendException {
@@ -996,6 +1055,28 @@ class BankOperationsTest {
 		assertEquals(reference, summary.getReference());
 		assertEquals(account.getNumber(), summary.getFromAccountNumber());
 		assertEquals(5, summary.getAmount(), 0.001);
+	}
+
+
+	// Verifies a reference lookup maps both sides of a transfer summary.
+	@Test
+	void getTransactionSummaryByReferenceReturnsTransferSummary() throws Exception {
+		Customer customer = createCustomer();
+		Account from = createAccount(customer, 100);
+		Account to = createAccount(customer, 25);
+		backend.transfer(from.getNumber(), to.getNumber(), 30);
+		Transaction debit = backend.getTransactionHistory(from.getNumber()).get(0);
+		Transaction credit = backend.getTransactionHistory(to.getNumber()).get(0);
+
+		TransactionSummary summary = backend.getTransactionSummary(debit.getReference()).orElseThrow();
+
+		assertEquals(debit.getReference(), summary.getReference());
+		assertEquals(debit.getId(), summary.getFromTransactionId());
+		assertEquals(from.getNumber(), summary.getFromAccountNumber());
+		assertEquals(credit.getId(), summary.getToTransactionId().orElseThrow());
+		assertEquals(to.getNumber(), summary.getToAccountNumber().orElseThrow());
+		assertEquals(30, summary.getAmount(), 0.001);
+		assertEquals(TransactionType.TRANSFER, summary.getType());
 	}
 
 

@@ -188,7 +188,6 @@ public class Main {
 		);
 
 		// Building Account object
-		// TODO generate accountNumber manually so it can be displayed
 		final Account acc = new Account( customerId, type, 0.0 );
 		System.out.println();
 

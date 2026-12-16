@@ -189,8 +189,28 @@ public final class BankOperations implements BankingOperations {
 			}
 
 			conn.commit();
-
-		} catch ( SQLException | ClassNotFoundException | IOException e ) {
+		
+		// SQLExceptions log their error code instead of the full message
+		} catch ( SQLException e ) {
+			LOG.error("Initialization Error: ERR_CODE " + e.getErrorCode());
+			
+			// 2 codes worth giving unique messages for because they're "server" errors not user errors:
+			// ERR_CODE 0 means failed to connect to server;
+			// ERR_CODE 1045 means invalid username, password, or both
+			// https://dev.mysql.com/doc/connector-net/en/connector-net-connections-errors.html
+			String errMessage = "Initialization Error: ";
+			
+			if ( e.getErrorCode() == 0 ) {
+				errMessage += "Failed to connect to database server";
+			} else if ( e.getErrorCode() == 1045 ) {
+				errMessage += "Fatal backend error; contact support";
+			} 
+			
+			BackendException be = new BackendException( errMessage );
+			be.addSuppressed( e );
+			throw be;
+			
+		} catch ( ClassNotFoundException | IOException e ) {
 			final String msg = "Initialization Error: " + e.getMessage();
 			LOG.error(msg);
 			
@@ -632,6 +652,9 @@ public final class BankOperations implements BankingOperations {
 			throw new SelfTransferException( "An account cannot make a transfer to itself" );
 		}
 
+		// TODO merge both account verifications into one call?
+		// current method touches database twice
+		
 		// Ensuring sender has enough funds
 		final Account sender = getAccount(fromAccountNumber).orElse(null);
 		if (sender == null) {
@@ -641,6 +664,12 @@ public final class BankOperations implements BankingOperations {
 			throw new InsufficientBalanceException( "Sending account has insufficient balance for transfer" );
 		}
 
+		// Ensuring the receiver exists
+		final Account receiver = getAccount(toAccountNumber).orElse(null);
+		if (receiver == null) {
+			throw new InvalidAccountException("Account#" + toAccountNumber +" does not exist");
+		}
+		
 		// Creating reference and date for transaction records
 		final Timestamp date = Timestamp.from( Instant.now() );
 		final UUID ref = genTransactionRef();

@@ -1,11 +1,21 @@
-2026-12-15 13:02:34,451 INFO [main] c.b.o.BankingOperations [BankOperations.java:246] - Created Customer#2
-2026-12-15 13:03:05,015 INFO [main] c.b.o.BankingOperations [BankOperations.java:350] - Created new Account#2931457988
-2026-12-15 13:04:35,238 INFO [main] c.b.o.BankingOperations [BankOperations.java:504] - Deposit recorded for Account#2931457988: amount=1000.0
-2026-12-15 13:04:55,199 INFO [main] c.b.o.BankingOperations [BankOperations.java:584] - Withdrawal recorded for Account#2931457988: amount=50.0
-2026-12-15 13:05:16,617 INFO [main] c.b.o.BankingOperations [BankOperations.java:350] - Created new Account#3440082893
-2026-12-15 13:05:59,899 INFO [main] c.b.o.BankingOperations [BankOperations.java:724] - Transfer recorded from Account#2931457988 to Account#3440082893: amount=500.0
-2026-12-15 15:45:43,762 ERROR [main] c.b.o.BankingOperations [BankOperations.java:728] - Error transferring from Account#3440082893 to Account#123: Failed to increase balance of receiver account
-com.banking.exception.BackendException: Failed to increase balance of receiver account
-	at com.banking.BankOperations.transfer(BankOperations.java:686)
-	at com.banking.Main.makeTransfer(Main.java:548)
-	at com.banking.Main.main(Main.java:768)
+2026-12-16 08:01:35,800 ERROR [main] c.b.o.BankingOperations [BankOperations.java:195] - Initialization Error: Communications link failure
+
+The last packet sent successfully to the server was 0 milliseconds ago. The driver has not received any packets from the server.
+2026-12-16 08:02:31,481 ERROR [main] c.b.o.BankingOperations [BankOperations.java:195] - Initialization Error: Communications link failure
+
+The last packet sent successfully to the server was 0 milliseconds ago. The driver has not received any packets from the server.
+2026-12-16 08:06:21,777 ERROR [main] c.b.o.BankingOperations [BankOperations.java:196] - Initialization Error: ERR_CODE: 0
+2026-12-16 08:07:31,412 ERROR [main] c.b.o.BankingOperations [BankOperations.java:195] - Initialization Error: ERR_CODE 0
+2026-12-16 08:18:52,483 ERROR [main] c.b.o.BankingOperations [BankOperations.java:195] - Initialization Error: ERR_CODE 0
+2026-12-16 08:21:54,080 INFO [main] c.b.o.BankingOperations [BankOperations.java:372] - Created new Account#8913489827
+2026-12-16 08:22:26,309 ERROR [main] c.b.o.BankingOperations [BankOperations.java:534] - Error making deposit for Account#8913489827: Data truncation: Out of range value for column 'balance' at row 1
+com.mysql.cj.jdbc.exceptions.MysqlDataTruncation: Data truncation: Out of range value for column 'balance' at row 1
+	at com.mysql.cj.jdbc.exceptions.SQLExceptionsMapping.translateException(SQLExceptionsMapping.java:104)
+	at com.mysql.cj.jdbc.ClientPreparedStatement.executeInternal(ClientPreparedStatement.java:953)
+	at com.mysql.cj.jdbc.ClientPreparedStatement.executeUpdateInternal(ClientPreparedStatement.java:1092)
+	at com.mysql.cj.jdbc.ClientPreparedStatement.executeUpdateInternal(ClientPreparedStatement.java:1040)
+	at com.mysql.cj.jdbc.ClientPreparedStatement.executeLargeUpdate(ClientPreparedStatement.java:1340)
+	at com.mysql.cj.jdbc.ClientPreparedStatement.executeUpdate(ClientPreparedStatement.java:1025)
+	at com.banking.BankOperations.deposit(BankOperations.java:509)
+	at com.banking.Main.makeDeposit(Main.java:402)
+	at com.banking.Main.main(Main.java:755)
