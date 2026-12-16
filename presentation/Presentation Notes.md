@@ -1,4 +1,6 @@
 
+\[OLD\] The presentation has been updated already
+
 Overall
 
 - To much role-playing language like "a small console tool for staff to manage everyday account activity" in slide 2. Keep it simple; keep it practical. No fluff
@@ -19,20 +21,6 @@ Slide 3)
 
 - The top part which shows the overall structure and flow of the app is good.
 - Perhaps domain classes section could be replaced with ERD or other class diagram as per the instructions? Could also be added as next slide without adding too much time to the presentation.
-
-
-Between Slides 3 and 4)
-
-Add a quick demo of the application. Cover these use cases:
-
-1. Create Customer 
-2. View Customer
-3. Create 2 Accounts
-4. Deposit & Withdraw
-5. See updated Account balance
-6. Transfer between Accounts
-7. See Transaction history
-8. View summary of transfer
 
 
 Slide 4)

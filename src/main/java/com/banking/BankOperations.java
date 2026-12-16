@@ -97,7 +97,7 @@ public final class BankOperations implements BankingOperations {
 			// Creates index for 'accounts' (customer_id) since Accounts are
 			// frequently searched by their respective customer
 			PreparedStatement createAccountsCustomerIdIndex = conn.prepareStatement(
-				"CREATE INDEX IF NOT EXISTS idx_customer_id " +
+				"CREATE INDEX idx_customer_id " +
 				"ON " + Account.TABLE + " (customer_id);"
 			);
 			
@@ -161,19 +161,17 @@ public final class BankOperations implements BankingOperations {
 			conn.setAutoCommit(false);
 			
 			createCustomers.execute();
-			
 			createAccounts.execute();
-			createAccountsCustomerIdIndex.execute();
-
 			createTransactions.execute();
 			createTransSummaries.execute();
 			
-			// MySQL doesn't have an equivalent to CREATE INDEX IF NOT EXISTS,
+			// MySQL doesn't have an equivalent to CREATE INDEX/VIEW IF NOT EXISTS,
 			// so this will throw an Exception if the index already exists.
 			// NOTE you could query INFORMATION_SCHEMA.STATISTICS to know 
 			// for sure according to https://dba.stackexchange.com/a/24541,
 			// but I've chosen not to for simplicity.
 			try {
+				createAccountsCustomerIdIndex.execute();
 				createTransactionAccountNumIndex.execute();
 				
 			} catch (SQLException e) {
@@ -182,7 +180,10 @@ public final class BankOperations implements BankingOperations {
 				// Anything else is rethrown as unexpected error.
 				// https://dev.mysql.com/doc/mysql-errors/8.0/en/server-error-reference.html
 				if ( e.getErrorCode() != 1061 ) {
-					LOG.error("Unexpected error prevented creation of TransactionSummary view: ERR_CODE-" + e.getErrorCode());
+					LOG.error(
+						"Unexpected error prevented creation of DB indexes: ERR_CODE-" + 
+						e.getErrorCode() + " " + e.getMessage()
+					);
 					throw e;
 				}
 			

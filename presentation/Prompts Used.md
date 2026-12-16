@@ -8,7 +8,7 @@ I need to create a 2-4 minute presentation on this project. It's going to be pre
 5. Class Diagram
 6. Challenges faced
 7. Sample prompt
-8. How AI was applied in this prject; e.g., refactoring the code, test case generation, code smells, coding standard, adding comments, etc.
+8. How AI was applied in this project; e.g., refactoring the code, test case generation, code smells, coding standard, adding comments, etc.
 
 For context:
 1. Search the current project directory
@@ -18,3 +18,17 @@ For context:
 For now, you don't need to fill out everything. Personal details such as "challenges faced" and "how you applied AI" can be left out in favor of a prompt for how that info could be included later.
 
 Do not edit any files other than the presentation file.
+
+___
+
+I've reviewed the presentation and left some notes on each slide in ./"Presentation Notes.md". Some of them are more for me--when talking through it--so you can ignore those. Read these notes and make changes accordingly.
+
+There's also been an update to my timeslot: actually showing the presentation is only going to last ~1 minute. The other ~3 minutes will be a live demo of the project. Thus, the last slide on how AI was used can be cut since I can just show that in the demo.
+
+---
+
+In the blank space at the bottom of the last slide, "Project toolchain", add that the primary AI tool used was OpenCode Go--the model being GPT-6 Luna.
+
+---
+
+Style the label similarly to how the other labels like "BUILD & IDE" are.
