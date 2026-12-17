@@ -4,3 +4,12 @@
 2026-12-17 08:16:43,357 INFO [main] c.b.o.BankingOperations [BankOperations.java:527] - Deposit recorded for Account#4262509206: amount=500.0
 2026-12-17 08:16:49,221 INFO [main] c.b.o.BankingOperations [BankOperations.java:607] - Withdrawal recorded for Account#4262509206: amount=250.0
 2026-12-17 08:17:10,844 INFO [main] c.b.o.BankingOperations [BankOperations.java:756] - Transfer recorded from Account#4262509206 to Account#1756547691: amount=500.0
+2026-12-17 12:34:15,408 INFO [main] c.b.o.BankingOperations [BankOperations.java:269] - Created Customer#2
+2026-12-17 12:34:45,807 INFO [main] c.b.o.BankingOperations [BankOperations.java:373] - Created new Account#7655621892
+2026-12-17 12:36:15,925 INFO [main] c.b.o.BankingOperations [BankOperations.java:527] - Deposit recorded for Account#7655621892: amount=1000.0
+2026-12-17 12:36:28,984 INFO [main] c.b.o.BankingOperations [BankOperations.java:607] - Withdrawal recorded for Account#7655621892: amount=250.0
+2026-12-17 12:37:08,248 INFO [main] c.b.o.BankingOperations [BankOperations.java:607] - Withdrawal recorded for Account#7655621892: amount=50.0
+2026-12-17 12:37:26,123 INFO [main] c.b.o.BankingOperations [BankOperations.java:373] - Created new Account#3250313260
+2026-12-17 12:38:00,681 INFO [main] c.b.o.BankingOperations [BankOperations.java:756] - Transfer recorded from Account#7655621892 to Account#3250313260: amount=500.0
+2026-12-17 15:55:04,905 INFO [main] c.b.o.BankingOperations [BankOperations.java:269] - Created Customer#3
+2026-12-17 15:55:29,949 INFO [main] c.b.o.BankingOperations [BankOperations.java:373] - Created new Account#3814588770
