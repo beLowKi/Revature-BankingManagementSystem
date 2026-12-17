@@ -924,11 +924,13 @@ public final class BankOperations implements BankingOperations {
 		try (
 			Connection conn = DbConnection.get();
 			PreparedStatement stmt = conn.prepareStatement(
-				"SELECT * FROM " + TransactionSummary.VIEW + " WHERE from_transaction_id = ?"
+				"SELECT * FROM " + TransactionSummary.VIEW + 
+				" WHERE from_transaction_id = ? OR to_transaction_id = ?"
 			);
 		) {
 
 			stmt.setInt(1, transId);
+			stmt.setInt(2, transId);
 			ResultSet rs = stmt.executeQuery();
 
 			// Mapping to TransactionSummary

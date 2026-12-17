@@ -41,3 +41,38 @@ Slide 6)
 - Remove "I stayed in the driver's seat" from title. I don't like it.
 - Replace "Sample Prompt" with a prompt I actually used. Better yet, just pull up the README and talk about how I used AI to streamline the process of implementing a new feature to an existing codebase. Cover how I added logging AFTER I'd already completed all the base requirements by 1) using AI to review where logging would be most beneficial in BankOperations.java and 2) make those changes without affecting existing functionality.
 
+---
+
+Paul Revere Customer#1
+Savings Account 4262509206
+Current Account 1756547691
+
+Test TRANSFER
+SENDER ID: 4
+RECEIVER ID: 5
+Reference: a3fad854-8bd3-4de5-aad4-340cca05dedf
+
+\[Test New Customer\]
+***IMPORTANT***
+Showcase how invalid inputs are handled at each stage; e.g., empty strings and negative numbers.
+
+Mark Marky
+email: 123@numbers.org
+phone: 111-222-3334
+SAVINGS Account 
+CURRENT Account
+Deposit 1000 -> SAVINGS
+***Check Balance***
+
+Deposit 300 -> SAVINGS
+Withdraw 500 -> SAVINGS
+***Check Balance*** -> should be 800
+
+Transfer 500 -> CURRENT Account
+***Check Balance*** (CURRENT) -> should be 500
+
+View Transaction History (SAVINGS & CURRENT)
+(Store the ID & ref of transfer and one deposit/withdrawal)
+
+Show transaction summaries of both deposit/withdrawal & transfer 
+

@@ -590,12 +590,13 @@ public class Main {
 		}
 		
 		// Displaying history
-		final List<String> headers = Arrays.asList("AMOUNT", "TYPE", "DATE", "REFERENCE");
+		final List<String> headers = Arrays.asList("ID", "AMOUNT", "TYPE", "DATE", "REFERENCE");
 		
 		// Converting each transaction to a list
 		// of the properties it'll be displayed as
 		final List<List<Object>> rows = transactions.stream()
 			.map(t -> Arrays.<Object>asList(
+				t.getId(),
 				t.getAmount(),
 				t.getType(),
 				t.getDate(),
@@ -604,7 +605,7 @@ public class Main {
 			.toList();
 		
 		System.out.println();
-		InputUtility.printTable(headers, rows, Arrays.asList(15, 15, 25, 40));
+		InputUtility.printTable(headers, rows, Arrays.asList(5, 15, 15, 25, 40));
 			
 	}
 

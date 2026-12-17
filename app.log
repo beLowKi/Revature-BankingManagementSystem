@@ -1,23 +1,6 @@
-2026-12-16 08:01:35,800 ERROR [main] c.b.o.BankingOperations [BankOperations.java:195] - Initialization Error: Communications link failure
-
-The last packet sent successfully to the server was 0 milliseconds ago. The driver has not received any packets from the server.
-2026-12-16 08:02:31,481 ERROR [main] c.b.o.BankingOperations [BankOperations.java:195] - Initialization Error: Communications link failure
-
-The last packet sent successfully to the server was 0 milliseconds ago. The driver has not received any packets from the server.
-2026-12-16 08:06:21,777 ERROR [main] c.b.o.BankingOperations [BankOperations.java:196] - Initialization Error: ERR_CODE: 0
-2026-12-16 08:07:31,412 ERROR [main] c.b.o.BankingOperations [BankOperations.java:195] - Initialization Error: ERR_CODE 0
-2026-12-16 08:18:52,483 ERROR [main] c.b.o.BankingOperations [BankOperations.java:195] - Initialization Error: ERR_CODE 0
-2026-12-16 08:21:54,080 INFO [main] c.b.o.BankingOperations [BankOperations.java:372] - Created new Account#8913489827
-2026-12-16 08:22:26,309 ERROR [main] c.b.o.BankingOperations [BankOperations.java:534] - Error making deposit for Account#8913489827: Data truncation: Out of range value for column 'balance' at row 1
-com.mysql.cj.jdbc.exceptions.MysqlDataTruncation: Data truncation: Out of range value for column 'balance' at row 1
-	at com.mysql.cj.jdbc.exceptions.SQLExceptionsMapping.translateException(SQLExceptionsMapping.java:104)
-	at com.mysql.cj.jdbc.ClientPreparedStatement.executeInternal(ClientPreparedStatement.java:953)
-	at com.mysql.cj.jdbc.ClientPreparedStatement.executeUpdateInternal(ClientPreparedStatement.java:1092)
-	at com.mysql.cj.jdbc.ClientPreparedStatement.executeUpdateInternal(ClientPreparedStatement.java:1040)
-	at com.mysql.cj.jdbc.ClientPreparedStatement.executeLargeUpdate(ClientPreparedStatement.java:1340)
-	at com.mysql.cj.jdbc.ClientPreparedStatement.executeUpdate(ClientPreparedStatement.java:1025)
-	at com.banking.BankOperations.deposit(BankOperations.java:509)
-	at com.banking.Main.makeDeposit(Main.java:402)
-	at com.banking.Main.main(Main.java:755)
-2026-12-16 14:53:54,744 INFO [main] c.b.o.BankingOperations [BankOperations.java:269] - Created Customer#1
-2026-12-16 14:54:10,860 INFO [main] c.b.o.BankingOperations [BankOperations.java:373] - Created new Account#3547178434
+2026-12-17 08:00:37,360 INFO [main] c.b.o.BankingOperations [BankOperations.java:373] - Created new Account#4262509206
+2026-12-17 08:01:17,424 INFO [main] c.b.o.BankingOperations [BankOperations.java:373] - Created new Account#1756547691
+2026-12-17 08:16:32,486 INFO [main] c.b.o.BankingOperations [BankOperations.java:527] - Deposit recorded for Account#4262509206: amount=1000.0
+2026-12-17 08:16:43,357 INFO [main] c.b.o.BankingOperations [BankOperations.java:527] - Deposit recorded for Account#4262509206: amount=500.0
+2026-12-17 08:16:49,221 INFO [main] c.b.o.BankingOperations [BankOperations.java:607] - Withdrawal recorded for Account#4262509206: amount=250.0
+2026-12-17 08:17:10,844 INFO [main] c.b.o.BankingOperations [BankOperations.java:756] - Transfer recorded from Account#4262509206 to Account#1756547691: amount=500.0
